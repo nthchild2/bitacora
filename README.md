@@ -1,0 +1,41 @@
+# Bitácora
+
+Personal health records: raw data, compared and explained. Local-first, and private.
+
+The app reads a **vault**: one person's health database, built by the import pipeline, plus their archived originals. The app never writes to the vault, and this repository holds no personal data.
+
+## Run it
+
+You need Node 26.
+
+```bash
+npm install
+echo 'VAULT_DB=/path/to/vault/health.sqlite' > .env
+npm run dev
+```
+
+Then open http://127.0.0.1:5173.
+
+- **API server:** `server/`, on 127.0.0.1:4317. It opens the vault read-only. On first run, and whenever the vault file changes, it builds a cache of daily summaries in `~/.bitacora/cache/`, outside the vault. That takes a few seconds.
+- **Web app:** `web/`, built with Vite, React and TypeScript. Charts are hand-built SVG using d3 scales.
+
+## Screens
+
+| Screen | Status |
+|---|---|
+| Today | Pinned measures with 7-day averages and trends, what to act on, latest lab panel, data coverage |
+| Compare | Any measures on aligned lanes over one time axis. Medication and care rows, a shared hover readout, drag to zoom, smoothing, saved views, a table view |
+| Labs | Every test on every draw, coloured against the range printed on its report. Results in words. Each cell opens its source report |
+| Timeline, Medications, Sleep, Heart, Insights, Imaging, Records, Visit prep | Next |
+
+## Design rules
+
+- Colours are roles defined in `web/src/styles.css`. Light and dark are each chosen, not inverted. The eight series colours pass the colour-blindness checks in both modes.
+- No dual axes. Measures with different units go on separate lanes that share the time axis.
+- A colour follows its measure, never its position, so removing one series doesn't repaint the others.
+- Out-of-range always pairs colour with ▲/▼ and a word.
+- Every chart has a table equivalent.
+
+## Vault format (current)
+
+The API expects the tables produced by the import pipeline: `records` (Apple Health), `cpap_sessions`, `cpap_nights` and `cpap_str`, `results` and `labs`, `treatments`, `events`, `followups`, `profile`, `doc_meta`, `doc_facts` and `documents`. A missing table simply means that part of the app shows nothing.

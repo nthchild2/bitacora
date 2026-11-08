@@ -1,0 +1,12 @@
+{
+  "name": "bitacora",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Personal health records: raw data, compared and explained. Local-first.",
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "build": "npm run build -w web"
+  }
+}
