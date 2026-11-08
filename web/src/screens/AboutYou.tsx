@@ -129,19 +129,6 @@ export function AboutYou() {
         </Section>
       )}
 
-      {data.devices.length > 0 && (
-        <Section title="Devices and apps">
-          <div className="facts-grid">
-            {data.devices.map(d => (
-              <div key={d.name} className="fact" style={{ paddingRight: 14 }}>
-                <div className="fact-value" style={{ fontSize: 15.5 }}>{d.name}</div>
-                <div className="fact-detail">{[d.detail, period(d.first, d.last)].filter(Boolean).join(' · ')}</div>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
-
       {other.length > 0 && <Section title="Other"><div className="facts-grid">{other.map(f => <FactTile key={f.key} f={f} />)}</div></Section>}
     </div>
   );
