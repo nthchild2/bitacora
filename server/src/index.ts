@@ -19,6 +19,7 @@ const IMG_TYPES: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'imag
 
 createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  try { vault.refresh(); } catch (e) { console.error('vault refresh failed', e); }
   if (req.method === 'GET' && url.pathname.startsWith('/files/imaging/') && previews) {
     const rel = decodeURIComponent(url.pathname.slice('/files/imaging/'.length));
     const file = resolve(previews, rel);

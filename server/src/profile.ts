@@ -136,3 +136,26 @@ function devices(v: Vault) {
   if (v.has('profile_devices')) for (const d of all(v.db, 'SELECT * FROM profile_devices')) out.push({ name: d.name, detail: d.detail, first: null, last: null, basis: d.basis, source: d.source });
   return out;
 }
+
+/** The patient summary: conditions with the evidence linked to each, and the medicines being taken now. */
+export function summary(v: Vault) {
+  const latest = one(v.cache, "SELECT max(last) AS d FROM metrics WHERE id NOT LIKE 'lab:%'")?.d ?? today();
+  const recent = new Date(Date.parse(latest) - 7 * 864e5).toISOString().slice(0, 10);
+  const known = new Map(all(v.cache, 'SELECT id, label, unit, kind FROM metrics').map(m => [m.id, m]));
+  const conditions = !v.has('conditions') ? [] : all(v.db, 'SELECT * FROM conditions').map(c => {
+    const terms: string[] = JSON.parse(c.match || '[]');
+    const like = (col: string) => terms.length ? '(' + terms.map(() => `${col} LIKE ?`).join(' OR ') + ')' : '0';
+    const args = terms.map(x => `%${x}%`);
+    const events = v.has('events') ? all(v.db, `SELECT date, category, title, source_file AS file FROM events WHERE date IS NOT NULL AND ${like("coalesce(title,'') || ' ' || coalesce(text,'')")} ORDER BY date DESC`, ...args) : [];
+    const docs = v.has('doc_meta') ? all(v.db, `SELECT DISTINCT m.file, m.date, m.title, m.kind FROM doc_meta m LEFT JOIN doc_facts f ON f.file = m.file
+        WHERE m.copy_of IS NULL AND m.kind NOT IN ('invoice', 'blank form') AND (${like("coalesce(m.title,'')")} OR ${like("coalesce(f.text,'')")}) ORDER BY m.date DESC`, ...args, ...args) : [];
+    const metrics = (JSON.parse(c.metrics || '[]') as string[]).filter(id => known.has(id)).map(id => ({ id, label: known.get(id)!.label }));
+    return { name: c.name, since: c.since, status: c.status, state: c.state ?? 'active', basis: c.basis ?? (c.reported ? 'reported' : 'documented'), events: events.slice(0, 12), eventCount: events.length, documents: docs.slice(0, 12), documentCount: docs.length, metrics };
+  });
+  const order: Record<string, number> = { active: 0, watch: 1, past: 2 };
+  conditions.sort((a, b) => (order[a.state] ?? 3) - (order[b.state] ?? 3));
+  // medicines and treatments still running: no end date, or ending at the latest data
+  const current = !v.has('treatments') ? [] : all(v.db, "SELECT name, grp, start, end, start_approx, basis FROM treatments WHERE kind='span' AND start IS NOT NULL AND (end IS NULL OR end >= ?) ORDER BY start DESC", recent)
+    .map(t => ({ name: t.name, group: t.grp, since: t.start, approx: !!t.start_approx, basis: t.basis === 'reported' ? 'reported' : t.basis === 'device' ? 'device' : 'documented' }));
+  return { conditions, current };
+}

@@ -8,6 +8,7 @@ import { Sparkline } from '../charts/Sparkline';
 import { DocLink } from '../components/DocPanel';
 import { useWidth } from '../charts/useWidth';
 import { timeTicks } from '../charts/axis';
+import { initials, type ProfileData, type SummaryData } from '../lib/profile';
 
 export const DEFAULT_PINNED = ['apple:RestingHeartRate', 'apple:HeartRateVariabilitySDNN', 'apple:BodyMass', 'apple:StepCount', 'sleep:asleep', 'cpap:hours', 'cpap:ahi', 'apple:OxygenSaturation', 'lab:insulin', 'lab:glucose', 'lab:ldl', 'lab:tg'];
 
@@ -24,6 +25,7 @@ export function Today({ overview }: { overview: Overview }) {
 
   return (
     <div className="page">
+      <PatientStrip />
       <div className="page-head">
         <div>
           <h1>Today</h1>
@@ -142,5 +144,26 @@ function Coverage({ overview }: { overview: Overview }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** Who this is, in one line: name, age and active conditions. The full picture is on Summary. */
+function PatientStrip() {
+  const { data: prof } = useApi<ProfileData>('/api/profile');
+  const { data: sum } = useApi<SummaryData>('/api/summary');
+  if (!prof) return <div style={{ height: 44 }} />;
+  const get = (k: string) => prof.facts.find(f => f.key === k)?.value;
+  const name = get('name');
+  const active = (sum?.conditions ?? []).filter(c => c.state === 'active');
+  return (
+    <a className="patient-strip" href={href('/summary')}>
+      <span className="avatar" aria-hidden>{name ? initials(name) : '?'}</span>
+      <span style={{ minWidth: 0 }}>
+        <b style={{ fontWeight: 650 }}>{name}</b>
+        <span className="muted"> · {[get('age') && `${get('age')} years old`, get('sex')].filter(Boolean).join(' · ')}</span>
+      </span>
+      <span className="patient-chips">{active.map(c => <span key={c.name} className="chip-soft">{c.name}</span>)}</span>
+      <span className="small" style={{ color: 'var(--accent-ink)', whiteSpace: 'nowrap' }}>Summary →</span>
+    </a>
   );
 }

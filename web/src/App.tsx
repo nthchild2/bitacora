@@ -7,6 +7,7 @@ import { Compare } from './screens/Compare';
 import { Labs } from './screens/Labs';
 import { Imaging } from './screens/Imaging';
 import { Records } from './screens/Records';
+import { Summary } from './screens/Summary';
 import { Timeline } from './screens/Timeline';
 import { DocPanel } from './components/DocPanel';
 
@@ -22,12 +23,14 @@ const I = {
   records: <><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>,
   visit: <><rect x="4" y="4" width="16" height="17" rx="2" /><path d="M8 2v4M16 2v4M4 10h16" /></>,
   imaging: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="12" cy="12" r="4" /></>,
+  person: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
 };
 const Icon = ({ k }: { k: keyof typeof I }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden>{I[k]}</svg>;
 
 const NAV: { path: string; label: string; icon: keyof typeof I; ready: boolean }[] = [
   { path: '/today', label: 'Today', icon: 'today', ready: true },
+  { path: '/summary', label: 'Summary', icon: 'person', ready: true },
   { path: '/compare', label: 'Compare', icon: 'compare', ready: true },
   { path: '/labs', label: 'Labs', icon: 'labs', ready: true },
   { path: '/timeline', label: 'Timeline', icon: 'timeline', ready: true },
@@ -36,7 +39,7 @@ const NAV: { path: string; label: string; icon: keyof typeof I; ready: boolean }
   { path: '/heart', label: 'Heart', icon: 'heart', ready: false },
   { path: '/insights', label: 'Insights', icon: 'insights', ready: false },
   { path: '/imaging', label: 'Imaging', icon: 'imaging', ready: true },
-  { path: '/records', label: 'Records', icon: 'records', ready: true },
+  { path: '/records', label: 'Documents', icon: 'records', ready: true },
   { path: '/visit', label: 'Visit prep', icon: 'visit', ready: false },
 ];
 
@@ -75,8 +78,9 @@ export function App() {
         {overview && route.path === '/labs' && <Labs overview={overview} />}
         {overview && route.path === '/imaging' && <Imaging />}
         {overview && route.path === '/timeline' && <Timeline />}
+        {overview && route.path === '/summary' && <Summary />}
         {overview && route.path === '/records' && <Records route={route} overview={overview} />}
-        {overview && !['/today', '/compare', '/labs', '/imaging', '/timeline', '/records'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
+        {overview && !['/today', '/summary', '/compare', '/labs', '/imaging', '/timeline', '/records'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
       </main>
       <DocPanel />
     </div>

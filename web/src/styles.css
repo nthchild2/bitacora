@@ -241,3 +241,26 @@ details summary { cursor: pointer; color: var(--accent-ink); font-size: 14px; }
 .surg-row:first-child { border-top: 0; }
 .surg-date { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 900px) { .surg-row { grid-template-columns: 1fr auto; } .surg-date { grid-column: 1 / -1; } }
+
+/* summary */
+.summary-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 18px 20px; }
+.summary-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; }
+.basis-inline { color: var(--ink-3); display: inline-grid; vertical-align: -3px; cursor: help; }
+.kv-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--grid); font-size: 14px; }
+.card-head + .kv-row { border-top: 0; }
+.kv-right { text-align: right; display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.cond-row { border-top: 1px solid var(--grid); }
+.cond-head { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 0; font: inherit; color: inherit; }
+.cond-head:hover b { text-decoration: underline; text-decoration-color: var(--axis); }
+.cond-caret { color: var(--ink-3); font-size: 11px; }
+.cond-body { padding: 0 0 12px 22px; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.ev-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; font-size: 13.5px; padding: 2px 0; }
+.summary-grid .clin-row { grid-template-columns: 34px minmax(0, 1fr); }
+@media (max-width: 1000px) { .summary-grid { grid-template-columns: 1fr; } .summary-head { grid-template-columns: auto minmax(0, 1fr); } .summary-head .basis-legend { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 12px; } }
+
+/* patient strip on Today */
+.patient-strip { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; background: var(--surface); border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--ring); color: inherit; }
+.patient-strip:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--axis); }
+.patient-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.chip-soft { font-size: 12.5px; padding: 1px 9px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+@media (max-width: 900px) { .patient-strip { grid-template-columns: auto minmax(0, 1fr); } .patient-chips, .patient-strip > .small { grid-column: 1 / -1; } }

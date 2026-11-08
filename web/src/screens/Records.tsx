@@ -3,12 +3,10 @@ import { useApi, type Overview } from '../lib/api';
 import { fmtDate, fmtNum } from '../lib/format';
 import { go, type Route } from '../lib/router';
 import { openDoc } from '../components/DocPanel';
-import { AboutYou, BASIS_LABEL, type ProfileData } from './AboutYou';
+import { BASIS_LABEL, type ProfileData } from '../lib/profile';
 import { DocLink } from '../components/DocPanel';
 
 interface RecordsData {
-  profile: { detail: string; value: string; basis: string; source: string }[];
-  conditions: { name: string; since: string; status: string; reported: number }[];
   excluded: string[];
   archives: { collection: string; what: string; files: number; bytes: number; verified: string | null }[];
   notes: { file: string; chars: number }[];
@@ -16,50 +14,26 @@ interface RecordsData {
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
 interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
 
-const TABS: [string, string][] = [['about', 'About you'], ['conditions', 'Conditions'], ['documents', 'Documents'], ['sources', 'Sources']];
-const BASIS: Record<string, [string, string]> = { doc: ['Documented', 'follow'], dev: ['Device', 'follow'], rep: ['Reported', 'reported'], calc: ['Calculated', 'follow'] };
-export const Basis = ({ b }: { b: string }) => { const [l, c] = BASIS[b] ?? [b, 'follow']; return <span className={`pill ${c}`}>{l}</span>; };
+const TABS: [string, string][] = [['documents', 'Documents'], ['sources', 'Sources']];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function Records({ route, overview }: { route: Route; overview: Overview }) {
-  const tab = route.q.get('tab') ?? 'about';
+  const tab = route.q.get('tab') === 'sources' ? 'sources' : 'documents';
   const { data } = useApi<RecordsData>('/api/records');
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Records</h1>
-          <p>Who you are on paper, what's been diagnosed, and every document.</p>
+          <h1>Documents</h1>
+          <p>Every report, note and form in your records, and where your data comes from.</p>
         </div>
       </div>
-      <div className="seg" role="tablist" aria-label="Records sections" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
+      <div className="seg" role="tablist" aria-label="Document sections" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
         {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go('/records', { tab: k }, true)}>{l}</button>)}
       </div>
-      {!data && <p className="muted">Loading…</p>}
-      {tab === 'about' && <AboutYou />}
-      {data && tab === 'conditions' && <Conditions data={data} />}
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
       {data && tab === 'sources' && <Sources data={data} overview={overview} />}
     </div>
-  );
-}
-
-function Conditions({ data }: { data: RecordsData }) {
-  return (
-    <section className="card">
-      <table>
-        <thead><tr><th>Condition</th><th>Since</th><th>Status</th><th>Basis</th></tr></thead>
-        <tbody>{data.conditions.map(c => (
-          <tr key={c.name}>
-            <td><b style={{ fontWeight: 600 }}>{c.name}</b></td>
-            <td className="muted" style={{ whiteSpace: 'nowrap' }}>{c.since}</td>
-            <td>{c.status}</td>
-            <td style={{ width: 1 }}><Basis b={c.reported ? 'rep' : 'doc'} /></td>
-          </tr>
-        ))}</tbody>
-      </table>
-      <p className="small muted" style={{ margin: '10px 0 0' }}><b style={{ fontWeight: 600 }}>Documented</b> means a report or clinical note says so. <b style={{ fontWeight: 600 }}>Reported</b> means you said so and no document on file confirms it yet.</p>
-    </section>
   );
 }
 
