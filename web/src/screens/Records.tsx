@@ -3,6 +3,7 @@ import { useApi, type Overview } from '../lib/api';
 import { fmtDate, fmtNum } from '../lib/format';
 import { go, type Route } from '../lib/router';
 import { openDoc } from '../components/DocPanel';
+import { AboutYou } from './AboutYou';
 
 interface RecordsData {
   profile: { detail: string; value: string; basis: string; source: string }[];
@@ -35,26 +36,12 @@ export function Records({ route, overview }: { route: Route; overview: Overview 
         {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go('/records', { tab: k }, true)}>{l}{k === 'questions' && data ? ` (${data.toConfirm.length})` : ''}</button>)}
       </div>
       {!data && <p className="muted">Loading…</p>}
-      {data && tab === 'about' && <About data={data} />}
+      {tab === 'about' && <AboutYou />}
       {data && tab === 'conditions' && <Conditions data={data} />}
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
       {data && tab === 'questions' && <Questions data={data} />}
       {data && tab === 'sources' && <Sources data={data} overview={overview} />}
     </div>
-  );
-}
-
-function About({ data }: { data: RecordsData }) {
-  return (
-    <section className="card">
-      <table><tbody>{data.profile.map(p => (
-        <tr key={p.detail}>
-          <td style={{ width: '22%', color: 'var(--ink-2)', whiteSpace: 'nowrap' }}>{p.detail}</td>
-          <td><b style={{ fontWeight: 600 }}>{p.value}</b><div className="small muted">{p.source}</div></td>
-          <td style={{ width: 1 }}><Basis b={p.basis} /></td>
-        </tr>
-      ))}</tbody></table>
-    </section>
   );
 }
 

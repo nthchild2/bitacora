@@ -1,0 +1,137 @@
+// The "About you" page: stored facts from the vault's profile, plus facts the app calculates from whatever data a vault has.
+// Nothing here is specific to one person; any vault with the same tables gets the same page.
+import type { Vault } from './vault.ts';
+
+type Row = Record<string, any>;
+export type Basis = 'documented' | 'device' | 'reported' | 'calculated' | 'generated';
+export interface Fact { key: string; label: string; section: string; value: string; detail?: string | null; basis: Basis; source?: string | null; source_file?: string | null; as_of?: string | null }
+
+// Known fact keys: how to label them and where they go. Unknown keys still show, under "Other".
+const KEYS: Record<string, { label: string; section: string; format?: (v: string) => string }> = {
+  name: { label: 'Name', section: 'identity' },
+  birth_date: { label: 'Date of birth', section: 'identity' },
+  sex: { label: 'Sex', section: 'identity' },
+  location: { label: 'Lives in', section: 'identity' },
+  altitude_m: { label: 'Altitude', section: 'identity', format: v => `${Number(v).toLocaleString('en-US')} m` },
+  height_cm: { label: 'Height', section: 'basics', format: v => `${v} cm` },
+  blood_type: { label: 'Blood type', section: 'basics' },
+  drug_allergies: { label: 'Drug allergies', section: 'background' },
+  other_allergies: { label: 'Other allergies', section: 'background' },
+  surgeries: { label: 'Past surgery', section: 'background' },
+  tobacco: { label: 'Tobacco', section: 'background' },
+  alcohol: { label: 'Alcohol', section: 'background' },
+  family_history: { label: 'Family history', section: 'background' },
+};
+
+const all = (db: Vault['db'] | Vault['cache'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
+const one = (db: Vault['db'] | Vault['cache'], sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;
+const today = () => new Date().toISOString().slice(0, 10);
+const ageOn = (birth: string, on: string) => { const b = new Date(birth), d = new Date(on); let a = d.getUTCFullYear() - b.getUTCFullYear(); if (d.getUTCMonth() < b.getUTCMonth() || (d.getUTCMonth() === b.getUTCMonth() && d.getUTCDate() < b.getUTCDate())) a--; return a; };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtDate = (d: string) => `${+d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+
+export function profile(v: Vault) {
+  const stored: Row[] = v.has('profile_facts') ? all(v.db, 'SELECT * FROM profile_facts') : [];
+  const by = new Map(stored.map(f => [f.key, f]));
+  const facts: Fact[] = stored.map(f => {
+    const k = KEYS[f.key];
+    return { key: f.key, label: f.label ?? k?.label ?? f.key.replace(/_/g, ' ').replace(/^./, (c: string) => c.toUpperCase()), section: f.section ?? k?.section ?? 'other',
+      value: k?.format ? k.format(f.value) : f.value, detail: f.note, basis: f.basis, source: f.source, source_file: f.source_file, as_of: f.as_of };
+  });
+  const put = (f: Fact) => { const i = facts.findIndex(x => x.key === f.key); if (i >= 0) facts[i] = f; else facts.push(f); };
+
+  // calculated: age
+  const birth = by.get('birth_date')?.value;
+  if (birth && /^\d{4}-\d{2}-\d{2}$/.test(birth)) {
+    const bd = facts.find(f => f.key === 'birth_date'); if (bd) bd.value = fmtDate(birth);
+    put({ key: 'age', label: 'Age', section: 'basics', value: String(ageOn(birth, today())), detail: `born ${fmtDate(birth)}`, basis: 'calculated', source: 'From your date of birth.' });
+  }
+  // measured: latest height and weight from device data, and BMI from the two
+  const latest = (id: string) => one(v.cache, 'SELECT day, value FROM daily WHERE metric=? ORDER BY day DESC LIMIT 1', id);
+  const meta = (id: string) => one(v.cache, 'SELECT source FROM metrics WHERE id=?', id);
+  const h = latest('apple:Height'), w = latest('apple:BodyMass');
+  let heightCm = h ? h.value : by.get('height_cm') ? Number(by.get('height_cm')!.value) : null;
+  if (h) put({ key: 'height_cm', label: 'Height', section: 'basics', value: `${Math.round(h.value)} cm`, detail: `measured ${fmtDate(h.day)}`, basis: 'device', source: `${meta('apple:Height')?.source ?? 'Device data'}, latest reading.` });
+  if (w) {
+    put({ key: 'weight', label: 'Weight', section: 'basics', value: `${w.value.toFixed(1)} kg`, detail: fmtDate(w.day), basis: 'device', source: `${meta('apple:BodyMass')?.source ?? 'Device data'}, latest reading.` });
+    if (heightCm) put({ key: 'bmi', label: 'Body mass index', section: 'basics', value: (w.value / (heightCm / 100) ** 2).toFixed(1), detail: 'weight ÷ height²', basis: 'calculated', source: `From your latest weight and a height of ${Math.round(heightCm)} cm.` });
+  }
+  const conditions = v.has('conditions') ? (one(v.db, 'SELECT count(*) AS n FROM conditions')?.n ?? 0) : 0;
+
+  return { facts, careTeam: careTeam(v), otherClinicians: otherClinicians(v), devices: devices(v), conditions };
+}
+
+/** Each care-team entry gets counts and dates from every source that mentions it. */
+function careTeam(v: Vault) {
+  if (!v.has('care_team')) return [];
+  return all(v.db, 'SELECT * FROM care_team').map(c => {
+    const terms: string[] = JSON.parse(c.match || '[]');
+    const like = (col: string) => terms.length ? '(' + terms.map(() => `${col} LIKE ?`).join(' OR ') + ')' : '0';
+    const args = terms.map(x => `%${x}%`);
+    const dates: string[] = [];
+    let visits = 0, documents = 0, sessions = 0, messages = 0;
+    if (v.has('events')) for (const e of all(v.db, `SELECT date, category FROM events WHERE ${like("coalesce(title,'') || ' ' || coalesce(text,'')")}`, ...args)) {
+      if (e.category === 'visit') visits++;
+      if (e.date) dates.push(e.date);
+    }
+    if (v.has('doc_meta')) for (const d of all(v.db, `SELECT date FROM doc_meta WHERE copy_of IS NULL AND ${like("coalesce(author,'') || ' ' || coalesce(issuer,'') || ' ' || coalesce(title,'')")}`, ...args)) { documents++; if (d.date) dates.push(d.date); }
+    if (v.has('therapy_payments')) for (const s of all(v.db, `SELECT sent FROM therapy_payments WHERE ${like('chat')}`, ...args)) { sessions++; dates.push(String(s.sent).slice(0, 10)); }
+    if (v.has('messages')) { const m = one(v.db, `SELECT count(*) AS n, min(time) AS a, max(time) AS b FROM messages WHERE ${like('chat')}`, ...args); if (m?.n) { messages = m.n; dates.push(String(m.a).slice(0, 10), String(m.b).slice(0, 10)); } }
+    dates.sort();
+    return { name: c.name, role: c.role, organization: !!c.organization, note: c.note, basis: c.basis, source: c.source,
+      first: dates[0] ?? null, last: dates[dates.length - 1] ?? null, visits, documents, sessions, messages };
+  }).sort((a, b) => (b.last ?? '').localeCompare(a.last ?? ''));
+}
+
+/** Clinicians named in documents who aren't on the care team: radiologists, sonographers and so on. */
+function otherClinicians(v: Vault) {
+  if (!v.has('doc_meta')) return [];
+  const team = v.has('care_team') ? all(v.db, 'SELECT match FROM care_team').flatMap(r => JSON.parse(r.match || '[]') as string[]).map(s => s.toLowerCase()) : [];
+  const out = new Map<string, { name: string; role: string | null; documents: number; first: string | null; last: string | null }>();
+  for (const d of all(v.db, "SELECT author, date FROM doc_meta WHERE copy_of IS NULL AND author IS NOT NULL")) {
+    for (const part of String(d.author).split(/\s+and\s+(?=Dr\.)/)) {
+      if (!/^Dr\.?\s/i.test(part.trim())) continue;
+      if (team.some(t => part.toLowerCase().includes(t))) continue;
+      const t = part.trim(), m = t.match(/^(.*?),\s*(.+)$/) ?? t.match(/^(.*?)\s*\((.+)\)$/);
+      const name = (m ? m[1] : part).trim(), role = m ? m[2].trim().replace(/^./, c => c.toUpperCase()) : null;
+      const o = out.get(name) ?? { name, role, documents: 0, first: null, last: null };
+      o.documents++; if (!o.role && role) o.role = role;
+      if (d.date) { if (!o.first || d.date < o.first) o.first = d.date; if (!o.last || d.date > o.last) o.last = d.date; }
+      out.set(name, o);
+    }
+  }
+  return [...out.values()].sort((a, b) => (b.last ?? '').localeCompare(a.last ?? ''));
+}
+
+/** Devices and apps, from the data they produced, plus any the profile lists that leave no data of their own. */
+function devices(v: Vault) {
+  const out: { name: string; detail: string | null; first: string | null; last: string | null; basis: Basis; source: string }[] = [];
+  if (v.has('records')) {
+    const rows = all(v.db, "SELECT device, source, count(*) AS n, substr(min(start),1,10) AS a, substr(max(start),1,10) AS b FROM records GROUP BY device, source");
+    const dev = new Map<string, { n: number; a: string; b: string; models: Set<string> }>();
+    const apps = new Map<string, { n: number; a: string; b: string }>();
+    for (const r of rows) {
+      if (r.device) {
+        const [, family, model] = String(r.device).match(/^(Apple Watch|iPhone|iPad|AirPods(?: Pro| Max)?)\s*(.*)$/) ?? [null, r.device, ''];
+        const d = dev.get(family) ?? { n: 0, a: r.a, b: r.b, models: new Set<string>() };
+        d.n += r.n; d.a = r.a < d.a ? r.a : d.a; d.b = r.b > d.b ? r.b : d.b; if (model) d.models.add(model.replace(String(family).split(' ').pop()!, '').trim() || model);
+        dev.set(family, d);
+      } else if (!/’s |'s /.test(String(r.source)) && r.n >= 50) {
+        const x = apps.get(r.source) ?? { n: 0, a: r.a, b: r.b };
+        x.n += r.n; x.a = r.a < x.a ? r.a : x.a; x.b = r.b > x.b ? r.b : x.b; apps.set(r.source, x);
+      }
+    }
+    for (const [name, d] of [...dev].filter(([, d]) => d.n >= 20).sort((a, b) => b[1].n - a[1].n))
+      out.push({ name, detail: d.models.size ? `Models ${[...d.models].join(', ')}` : null, first: d.a, last: d.b, basis: 'device', source: `${d.n.toLocaleString('en-US')} Apple Health records` });
+    for (const [name, x] of [...apps].sort((a, b) => b[1].n - a[1].n))
+      out.push({ name: name === 'Health' ? 'Entered by hand in Health' : name, detail: name === 'Health' ? 'Values typed into the Health app' : 'App writing to Apple Health', first: x.a, last: x.b, basis: 'device', source: `${x.n.toLocaleString('en-US')} Apple Health records` });
+  }
+  if (v.has('cpap_sessions')) {
+    const s = one(v.db, "SELECT min(night) AS a, max(night) AS b, count(DISTINCT night) AS n FROM cpap_sessions");
+    const id = v.has('cpap_files') ? one(v.db, "SELECT text AS content FROM cpap_files WHERE kind='identification'") : undefined;
+    const model = id?.content ? (String(id.content).match(/#PNA\s+(\S+)/)?.[1] ?? '').replace(/_/g, ' ') : '';
+    if (s?.n) out.push({ name: model ? `ResMed ${model}` : 'CPAP machine', detail: 'CPAP machine', first: s.a, last: s.b, basis: 'device', source: `${s.n} nights on its memory card` });
+  }
+  if (v.has('profile_devices')) for (const d of all(v.db, 'SELECT * FROM profile_devices')) out.push({ name: d.name, detail: d.detail, first: null, last: null, basis: d.basis, source: d.source });
+  return out;
+}
