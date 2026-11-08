@@ -67,7 +67,6 @@ export const routes: Record<string, Handler> = {
   '/api/records': v => ({
     profile: v.has('profile') ? all(v.db, 'SELECT detail, value, basis, source FROM profile') : [],
     conditions: v.has('conditions') ? all(v.db, 'SELECT name, since, status, reported FROM conditions') : [],
-    toConfirm: v.has('to_confirm') ? all(v.db, 'SELECT title, text FROM to_confirm') : [],
     excluded: v.has('vault_notes') ? all(v.db, "SELECT text FROM vault_notes WHERE kind='excluded'").map(r => r.text) : [],
     archives: v.has('archives') ? all(v.db, 'SELECT collection, what, files, bytes, verified FROM archives') : [],
     notes: v.has('notes') ? all(v.db, 'SELECT file, length(text) AS chars FROM notes') : [],

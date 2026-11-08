@@ -9,7 +9,6 @@ import { DocLink } from '../components/DocPanel';
 interface RecordsData {
   profile: { detail: string; value: string; basis: string; source: string }[];
   conditions: { name: string; since: string; status: string; reported: number }[];
-  toConfirm: { title: string; text: string }[];
   excluded: string[];
   archives: { collection: string; what: string; files: number; bytes: number; verified: string | null }[];
   notes: { file: string; chars: number }[];
@@ -17,7 +16,7 @@ interface RecordsData {
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
 interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
 
-const TABS: [string, string][] = [['about', 'About you'], ['conditions', 'Conditions'], ['documents', 'Documents'], ['questions', 'Open questions'], ['sources', 'Sources']];
+const TABS: [string, string][] = [['about', 'About you'], ['conditions', 'Conditions'], ['documents', 'Documents'], ['sources', 'Sources']];
 const BASIS: Record<string, [string, string]> = { doc: ['Documented', 'follow'], dev: ['Device', 'follow'], rep: ['Reported', 'reported'], calc: ['Calculated', 'follow'] };
 export const Basis = ({ b }: { b: string }) => { const [l, c] = BASIS[b] ?? [b, 'follow']; return <span className={`pill ${c}`}>{l}</span>; };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -30,17 +29,16 @@ export function Records({ route, overview }: { route: Route; overview: Overview 
       <div className="page-head">
         <div>
           <h1>Records</h1>
-          <p>Who you are on paper, what's been diagnosed, every document, and what still needs confirming.</p>
+          <p>Who you are on paper, what's been diagnosed, and every document.</p>
         </div>
       </div>
       <div className="seg" role="tablist" aria-label="Records sections" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
-        {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go('/records', { tab: k }, true)}>{l}{k === 'questions' && data ? ` (${data.toConfirm.length})` : ''}</button>)}
+        {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go('/records', { tab: k }, true)}>{l}</button>)}
       </div>
       {!data && <p className="muted">Loading…</p>}
       {tab === 'about' && <AboutYou />}
       {data && tab === 'conditions' && <Conditions data={data} />}
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
-      {data && tab === 'questions' && <Questions data={data} />}
       {data && tab === 'sources' && <Sources data={data} overview={overview} />}
     </div>
   );
@@ -112,19 +110,6 @@ function Documents({ q0 }: { q0: string }) {
 function Snippet({ s }: { s: string }) {
   const parts = s.replace(/\s+/g, ' ').split(/(\[\[.*?\]\])/g);
   return <>{parts.map((p, i) => p.startsWith('[[') ? <mark key={i} style={{ background: 'color-mix(in srgb, var(--warning) 35%, transparent)', color: 'inherit', borderRadius: 3, padding: '0 1px' }}>{p.slice(2, -2)}</mark> : <span key={i}>{p}</span>)}</>;
-}
-
-function Questions({ data }: { data: RecordsData }) {
-  return (
-    <div className="grid g2">
-      {data.toConfirm.map(c => (
-        <section key={c.title} className="card">
-          <h2 style={{ fontSize: 15.5 }}>{c.title}</h2>
-          <p className="small" style={{ margin: '4px 0 0', color: 'var(--ink-2)' }}>{c.text}</p>
-        </section>
-      ))}
-    </div>
-  );
 }
 
 function Sources({ data, overview }: { data: RecordsData; overview: Overview }) {
