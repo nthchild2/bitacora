@@ -1,5 +1,7 @@
 // Local API server. Binds to 127.0.0.1 only; it serves one vault, read-only.
 import { createServer } from 'node:http';
+import { createReadStream, statSync } from 'node:fs';
+import { resolve, sep, extname } from 'node:path';
 import { openVault } from './vault.ts';
 import { routes } from './api.ts';
 
@@ -10,9 +12,24 @@ if (!dbPath) {
 }
 const port = Number(process.env.PORT ?? 4317);
 const vault = openVault(dbPath);
+// preview images live in a folder the vault database names; only image files inside it are served
+const previewsRow = vault.has('_about') ? (vault.db.prepare("SELECT value FROM _about WHERE key='imaging_previews'").get() as { value: string } | undefined) : undefined;
+const previews = previewsRow?.value ? resolve(previewsRow.value) : null;
+const IMG_TYPES: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  if (req.method === 'GET' && url.pathname.startsWith('/files/imaging/') && previews) {
+    const rel = decodeURIComponent(url.pathname.slice('/files/imaging/'.length));
+    const file = resolve(previews, rel);
+    const type = IMG_TYPES[extname(file).toLowerCase()];
+    try {
+      if (!type || !(file + sep).startsWith(previews + sep) || !statSync(file).isFile()) throw new Error('not allowed');
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
+      createReadStream(file).pipe(res);
+    } catch { res.writeHead(404); res.end(); }
+    return;
+  }
   const h = routes[url.pathname];
   if (req.method !== 'GET' || !h) { res.writeHead(404, { 'content-type': 'application/json' }); res.end('{"error":"not found"}'); return; }
   try {

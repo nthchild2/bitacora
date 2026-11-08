@@ -53,6 +53,14 @@ export const routes: Record<string, Handler> = {
     return { tests, points, words };
   },
 
+  '/api/imaging': v => ({
+    studies: v.has('imaging_studies') ? all(v.db, 'SELECT id, title, date, modality, report_file, summary, has_report, rot_dir, rot_n, rot_label FROM imaging_studies ORDER BY date DESC') : [],
+    series: v.has('imaging_series') ? all(v.db, 'SELECT study, idx, dir, name, what, plane, n, orig, thick FROM imaging_series ORDER BY study, idx') : [],
+    extras: v.has('imaging_extras') ? all(v.db, 'SELECT study, kind, path, title, note FROM imaging_extras') : [],
+    dental: v.has('dental') ? all(v.db, 'SELECT tooth, finding, treatment, kind, source_file, source_title FROM dental') : [],
+    studyList: v.has('studies') ? all(v.db, 'SELECT date, type, name, result, source_file, state FROM studies ORDER BY date DESC') : [],
+  }),
+
   '/api/doc': (v, q) => {
     const f = (q.get('file') ?? '').normalize('NFC');
     if (!f || !v.has('doc_meta')) return { missing: true };
