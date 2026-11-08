@@ -199,3 +199,14 @@ details summary { cursor: pointer; color: var(--accent-ink); font-size: 14px; }
   .viewer-pane { height: 52vh; }
   .xray-grid { grid-template-columns: 1fr !important; }
 }
+
+/* documents list */
+.doc-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; padding: 10px 6px; border-top: 1px solid var(--grid); cursor: pointer; border-radius: 0; }
+.doc-row:hover { background: var(--surface-2); }
+
+/* timeline */
+.tl-year { position: sticky; top: 0; background: var(--surface); z-index: 1; padding: 12px 0 6px; font-size: 19px; border-bottom: 1px solid var(--grid); }
+.tl-month { font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); padding: 12px 0 2px 76px; }
+.tl-item { display: grid; grid-template-columns: 60px 8px minmax(0, 1fr); gap: 8px; padding: 7px 0; }
+.tl-date { padding-top: 2px; text-align: right; padding-right: 4px; }
+@media (max-width: 900px) { .tl-month { padding-left: 0; } .doc-row { grid-template-columns: 1fr; gap: 2px; } }

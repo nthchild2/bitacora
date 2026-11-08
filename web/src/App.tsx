@@ -6,6 +6,8 @@ import { Today } from './screens/Today';
 import { Compare } from './screens/Compare';
 import { Labs } from './screens/Labs';
 import { Imaging } from './screens/Imaging';
+import { Records } from './screens/Records';
+import { Timeline } from './screens/Timeline';
 import { DocPanel } from './components/DocPanel';
 
 const I = {
@@ -28,13 +30,13 @@ const NAV: { path: string; label: string; icon: keyof typeof I; ready: boolean }
   { path: '/today', label: 'Today', icon: 'today', ready: true },
   { path: '/compare', label: 'Compare', icon: 'compare', ready: true },
   { path: '/labs', label: 'Labs', icon: 'labs', ready: true },
-  { path: '/timeline', label: 'Timeline', icon: 'timeline', ready: false },
+  { path: '/timeline', label: 'Timeline', icon: 'timeline', ready: true },
   { path: '/medications', label: 'Medications', icon: 'meds', ready: false },
   { path: '/sleep', label: 'Sleep', icon: 'sleep', ready: false },
   { path: '/heart', label: 'Heart', icon: 'heart', ready: false },
   { path: '/insights', label: 'Insights', icon: 'insights', ready: false },
   { path: '/imaging', label: 'Imaging', icon: 'imaging', ready: true },
-  { path: '/records', label: 'Records', icon: 'records', ready: false },
+  { path: '/records', label: 'Records', icon: 'records', ready: true },
   { path: '/visit', label: 'Visit prep', icon: 'visit', ready: false },
 ];
 
@@ -72,7 +74,9 @@ export function App() {
         {overview && route.path === '/compare' && <Compare route={route} overview={overview} />}
         {overview && route.path === '/labs' && <Labs overview={overview} />}
         {overview && route.path === '/imaging' && <Imaging />}
-        {overview && !['/today', '/compare', '/labs', '/imaging'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
+        {overview && route.path === '/timeline' && <Timeline />}
+        {overview && route.path === '/records' && <Records route={route} overview={overview} />}
+        {overview && !['/today', '/compare', '/labs', '/imaging', '/timeline', '/records'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
       </main>
       <DocPanel />
     </div>

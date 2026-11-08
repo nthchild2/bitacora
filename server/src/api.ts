@@ -61,6 +61,74 @@ export const routes: Record<string, Handler> = {
     studyList: v.has('studies') ? all(v.db, 'SELECT date, type, name, result, source_file, state FROM studies ORDER BY date DESC') : [],
   }),
 
+  '/api/records': v => ({
+    profile: v.has('profile') ? all(v.db, 'SELECT detail, value, basis, source FROM profile') : [],
+    conditions: v.has('conditions') ? all(v.db, 'SELECT name, since, status, reported FROM conditions') : [],
+    toConfirm: v.has('to_confirm') ? all(v.db, 'SELECT title, text FROM to_confirm') : [],
+    excluded: v.has('vault_notes') ? all(v.db, "SELECT text FROM vault_notes WHERE kind='excluded'").map(r => r.text) : [],
+    archives: v.has('archives') ? all(v.db, 'SELECT collection, what, files, bytes, verified FROM archives') : [],
+    notes: v.has('notes') ? all(v.db, 'SELECT file, length(text) AS chars FROM notes') : [],
+  }),
+
+  '/api/documents': (v, q) => {
+    if (!v.has('doc_meta')) return { docs: [], hits: null };
+    const docs = all(v.db, `SELECT m.file, m.kind, m.date, m.issuer, m.author, m.title, m.claim, m.extract, m.facts,
+        (SELECT count(*) FROM doc_meta c WHERE c.copy_of = m.file) AS copies
+      FROM doc_meta m WHERE m.copy_of IS NULL ORDER BY coalesce(m.date, '0000') DESC`);
+    const term = (q.get('q') ?? '').trim();
+    let hits: Row[] | null = null;
+    if (term && v.has('search')) {
+      // match every word as a prefix; quotes keep user input from being read as search syntax
+      const fts = term.split(/\s+/).filter(Boolean).map(w => `"${w.replace(/"/g, '""')}"*`).join(' ');
+      const copyOf = new Map(all(v.db, 'SELECT file, copy_of FROM doc_meta WHERE copy_of IS NOT NULL').map(r => [r.file, r.copy_of]));
+      const seen = new Map<string, string>();
+      try {
+        for (const r of all(v.db, `SELECT ref, snippet(search, 4, '[[', ']]', '…', 14) AS snip FROM search
+            WHERE search MATCH ? AND source IN ('document', 'document fact') ORDER BY rank LIMIT 400`, fts)) {
+          const f = copyOf.get(r.ref) ?? r.ref;
+          if (!seen.has(f)) seen.set(f, r.snip);
+        }
+      } catch { /* malformed query: no hits */ }
+      hits = [...seen].map(([file, snippet]) => ({ file, snippet }));
+    }
+    return { docs, hits };
+  },
+
+  '/api/timeline': v => {
+    const items: Row[] = [];
+    const used = new Set<string>();
+    if (v.has('events')) for (const e of all(v.db, 'SELECT date, category, title, text, source_file, reported FROM events WHERE date IS NOT NULL')) {
+      items.push({ date: e.date, kind: e.category, title: e.title, text: e.text, file: e.source_file, reported: e.reported });
+      if (e.source_file) used.add(e.source_file);
+    }
+    if (v.has('lab_reports')) for (const r of all(v.db, 'SELECT date, report, results, flagged, panels FROM lab_reports WHERE date IS NOT NULL')) {
+      items.push({ date: r.date, kind: 'lab', title: r.panels ? `Lab results: ${String(r.panels).split(',').join(', ')}` : 'Lab results',
+        text: `${r.results} result${r.results === 1 ? '' : 's'}${r.flagged ? `, ${r.flagged} outside the printed range` : ''}`, file: r.report, reported: 0 });
+      if (r.report) used.add(r.report);
+    }
+    // a course that ends at the latest data is still going, not stopped
+    const latest = one(v.cache, "SELECT max(last) AS d FROM metrics WHERE id NOT LIKE 'lab:%'")?.d ?? '9999';
+    const recent = new Date(Date.parse(latest) - 7 * 864e5).toISOString().slice(0, 10);
+    // a medication change already written up as an event isn't listed a second time
+    const firstWord = (x: string) => (x.toLowerCase().match(/[a-záéíóúñ]+/) ?? [''])[0];
+    const told = new Set(items.filter(i => i.kind === 'treatment').map(i => `${i.date}|${firstWord(i.title)}`));
+    if (v.has('treatments')) for (const t of all(v.db, "SELECT name, grp, kind, start, end, start_approx, end_approx, basis FROM treatments WHERE start IS NOT NULL")) {
+      const rep = t.basis === 'reported' ? 1 : 0;
+      if (told.has(`${t.start}|${firstWord(t.name)}`) && t.kind === 'point') continue;
+      if (t.kind === 'point') items.push({ date: t.start, kind: 'medication', title: t.name, text: t.grp, reported: rep });
+      else {
+        if (!told.has(`${t.start}|${firstWord(t.name)}`)) items.push({ date: t.start, kind: 'medication', title: `Started ${t.name}`, text: `${t.grp}${t.start_approx ? ' · date approximate' : ''}`, reported: rep });
+        if (t.end && t.end < recent && !told.has(`${t.end}|${firstWord(t.name)}`)) items.push({ date: t.end, kind: 'medication', title: `Stopped ${t.name}`, text: `${t.grp}${t.end_approx ? ' · date approximate' : ''}`, reported: rep });
+      }
+    }
+    if (v.has('doc_meta')) for (const d of all(v.db, "SELECT file, kind, date, title, issuer FROM doc_meta WHERE copy_of IS NULL AND date IS NOT NULL AND kind NOT IN ('blank form')")) {
+      if (used.has(d.file)) continue;
+      items.push({ date: d.date, kind: /invoice|insur/i.test(d.kind) ? 'paperwork' : /lab/i.test(d.kind) ? 'lab' : 'document', title: d.title ?? d.kind, text: d.issuer, file: d.file, reported: 0 });
+    }
+    items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    return items;
+  },
+
   '/api/doc': (v, q) => {
     const f = (q.get('file') ?? '').normalize('NFC');
     if (!f || !v.has('doc_meta')) return { missing: true };
