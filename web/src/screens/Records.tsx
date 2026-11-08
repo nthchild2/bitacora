@@ -3,7 +3,8 @@ import { useApi, type Overview } from '../lib/api';
 import { fmtDate, fmtNum } from '../lib/format';
 import { go, type Route } from '../lib/router';
 import { openDoc } from '../components/DocPanel';
-import { AboutYou } from './AboutYou';
+import { AboutYou, BASIS_LABEL, type ProfileData } from './AboutYou';
+import { DocLink } from '../components/DocPanel';
 
 interface RecordsData {
   profile: { detail: string; value: string; basis: string; source: string }[];
@@ -127,8 +128,39 @@ function Questions({ data }: { data: RecordsData }) {
 }
 
 function Sources({ data, overview }: { data: RecordsData; overview: Overview }) {
+  const { data: prof } = useApi<ProfileData>('/api/profile');
   return (
     <div className="grid g2" style={{ alignItems: 'start' }}>
+      {prof && (
+        <section className="card" style={{ gridColumn: '1 / -1' }}>
+          <div className="card-head"><h2>Where your profile facts come from</h2><span className="small muted">facts shown in About you</span></div>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Fact</th><th>Value</th><th>How it's known</th><th>Source</th></tr></thead>
+            <tbody>
+              {prof.facts.map(f => (
+                <tr key={f.key}><td style={{ whiteSpace: 'nowrap' }}>{f.label}</td><td><b style={{ fontWeight: 600 }}>{f.value}</b></td><td style={{ whiteSpace: 'nowrap' }}>{BASIS_LABEL[f.basis]}</td>
+                  <td className="small" style={{ color: 'var(--ink-2)' }}>{f.source}{f.as_of ? ` As of ${fmtDate(f.as_of)}.` : ''} {f.source_file && <DocLink file={f.source_file}>Document</DocLink>}</td></tr>
+              ))}
+              {prof.surgeries.map(x => (
+                <tr key={x.name}><td style={{ whiteSpace: 'nowrap' }}>Surgery</td><td><b style={{ fontWeight: 600 }}>{x.name}</b></td><td>{BASIS_LABEL[x.basis]}</td>
+                  <td className="small" style={{ color: 'var(--ink-2)' }}>{x.source} {x.source_file && <DocLink file={x.source_file}>Document</DocLink>}</td></tr>
+              ))}
+            </tbody>
+          </table></div>
+        </section>
+      )}
+      {prof && prof.devices.length > 0 && (
+        <section className="card">
+          <div className="card-head"><h2>Devices and apps</h2><span className="small muted">records each one wrote</span></div>
+          <table>
+            <thead><tr><th>Device or app</th><th>From</th><th>To</th><th className="num">Records</th></tr></thead>
+            <tbody>{prof.devices.map(d => (
+              <tr key={d.name}><td>{d.name}<div className="small muted">{d.source}</div></td><td className="num" style={{ whiteSpace: 'nowrap' }}>{d.first ? fmtDate(d.first) : '—'}</td><td className="num" style={{ whiteSpace: 'nowrap' }}>{d.last ? fmtDate(d.last) : '—'}</td>
+                <td className="num">{d.records != null ? `${d.records.toLocaleString('en-US')}${d.unit ? ' ' + d.unit : ''}` : '—'}</td></tr>
+            ))}</tbody>
+          </table>
+        </section>
+      )}
       <section className="card">
         <div className="card-head"><h2>Measured data</h2></div>
         <table>
