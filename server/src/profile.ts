@@ -60,7 +60,7 @@ export function profile(v: Vault) {
 
   // surgeries and procedures, newest first; undated ones last
   const surgeries = v.has('surgeries') ? all(v.db, 'SELECT name, date, date_note, detail, by, "where", basis, source, source_file FROM surgeries ORDER BY date IS NULL, date DESC') : [];
-  return { facts, surgeries, careTeam: careTeam(v), otherClinicians: otherClinicians(v), devices: devices(v), conditions };
+  return { facts, surgeries, careTeam: careTeam(v), otherClinicians: otherClinicians(v), conditions };
 }
 
 /** Each care-team entry gets counts and dates from every source that mentions it. */
@@ -102,39 +102,6 @@ function otherClinicians(v: Vault) {
     }
   }
   return [...out.values()].sort((a, b) => (b.last ?? '').localeCompare(a.last ?? ''));
-}
-
-/** Devices and apps, from the data they produced, plus any the profile lists that leave no data of their own. */
-function devices(v: Vault) {
-  const out: { name: string; detail: string | null; first: string | null; last: string | null; basis: Basis; source: string; records?: number; unit?: string }[] = [];
-  if (v.has('records')) {
-    const rows = all(v.db, "SELECT device, source, count(*) AS n, substr(min(start),1,10) AS a, substr(max(start),1,10) AS b FROM records GROUP BY device, source");
-    const dev = new Map<string, { n: number; a: string; b: string; models: Set<string> }>();
-    const apps = new Map<string, { n: number; a: string; b: string }>();
-    for (const r of rows) {
-      if (r.device) {
-        const [, family, model] = String(r.device).match(/^(Apple Watch|iPhone|iPad|AirPods(?: Pro| Max)?)\s*(.*)$/) ?? [null, r.device, ''];
-        const d = dev.get(family) ?? { n: 0, a: r.a, b: r.b, models: new Set<string>() };
-        d.n += r.n; d.a = r.a < d.a ? r.a : d.a; d.b = r.b > d.b ? r.b : d.b; if (model) d.models.add(model.replace(String(family).split(' ').pop()!, '').trim() || model);
-        dev.set(family, d);
-      } else if (!/’s |'s /.test(String(r.source)) && r.n >= 50) {
-        const x = apps.get(r.source) ?? { n: 0, a: r.a, b: r.b };
-        x.n += r.n; x.a = r.a < x.a ? r.a : x.a; x.b = r.b > x.b ? r.b : x.b; apps.set(r.source, x);
-      }
-    }
-    for (const [name, d] of [...dev].filter(([, d]) => d.n >= 20).sort((a, b) => b[1].n - a[1].n))
-      out.push({ name, detail: d.models.size ? `Models ${[...d.models].join(', ')}` : null, first: d.a, last: d.b, basis: 'device', source: 'Apple Health', records: d.n });
-    for (const [name, x] of [...apps].sort((a, b) => b[1].n - a[1].n))
-      out.push({ name: name === 'Health' ? 'Entered by hand in Health' : name, detail: name === 'Health' ? 'Values typed into the Health app' : 'App writing to Apple Health', first: x.a, last: x.b, basis: 'device', source: 'Apple Health', records: x.n });
-  }
-  if (v.has('cpap_sessions')) {
-    const s = one(v.db, "SELECT min(night) AS a, max(night) AS b, count(DISTINCT night) AS n FROM cpap_sessions");
-    const id = v.has('cpap_files') ? one(v.db, "SELECT text AS content FROM cpap_files WHERE kind='identification'") : undefined;
-    const model = id?.content ? (String(id.content).match(/#PNA\s+(\S+)/)?.[1] ?? '').replace(/_/g, ' ') : '';
-    if (s?.n) out.push({ name: model ? `ResMed ${model}` : 'CPAP machine', detail: 'CPAP machine', first: s.a, last: s.b, basis: 'device', source: 'CPAP memory card', records: s.n, unit: 'nights' });
-  }
-  if (v.has('profile_devices')) for (const d of all(v.db, 'SELECT * FROM profile_devices')) out.push({ name: d.name, detail: d.detail, first: null, last: null, basis: d.basis, source: d.source });
-  return out;
 }
 
 /** The patient summary: conditions with the evidence linked to each, and the medicines being taken now. */

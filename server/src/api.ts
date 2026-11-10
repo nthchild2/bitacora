@@ -65,9 +65,19 @@ export const routes: Record<string, Handler> = {
   '/api/profile': v => profile(v),
   '/api/summary': v => summary(v),
 
-  '/api/records': v => ({
-    archives: v.has('archives') ? all(v.db, 'SELECT collection, what, files, bytes, verified FROM archives') : [],
-  }),
+  '/api/sources': v => {
+    if (!v.has('sources')) return [];
+    const metrics = all(v.cache, 'SELECT id FROM metrics').map(r => r.id as string);
+    const archives = new Map(v.has('archives') ? all(v.db, 'SELECT collection, files, bytes, verified FROM archives').map(a => [a.collection, a]) : []);
+    const parts = v.has('source_parts') ? all(v.db, 'SELECT * FROM source_parts') : [];
+    return all(v.db, 'SELECT * FROM sources').map(s => {
+      const prefixes = String(s.feeds ?? '').split(',').filter(Boolean);
+      const a = s.archive ? archives.get(s.archive) : undefined;
+      return { ...s, measures: metrics.filter(id => prefixes.some(p => id.startsWith(p))).length,
+        archive: a ? { collection: a.collection, files: a.files, bytes: a.bytes, verified: a.verified } : null,
+        parts: parts.filter(p => p.source_id === s.id).map(({ source_id: _, ...rest }) => rest) };
+    });
+  },
 
   '/api/documents': (v, q) => {
     if (!v.has('doc_meta')) return { docs: [], hits: null };

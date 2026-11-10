@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApi, type Overview } from '../lib/api';
-import { fmtDate, fmtNum } from '../lib/format';
+import { fmtDate } from '../lib/format';
 import { go, type Route } from '../lib/router';
 import { openDoc } from '../components/DocPanel';
-import type { ProfileData } from '../lib/profile';
+import { Sources } from './Sources';
 
-interface RecordsData {
-  archives: { collection: string; what: string; files: number; bytes: number; verified: string | null }[];
-}
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
 interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
 
@@ -16,7 +13,6 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function Records({ route, overview }: { route: Route; overview: Overview }) {
   const tab = route.q.get('tab') === 'sources' ? 'sources' : 'documents';
-  const { data } = useApi<RecordsData>('/api/records');
   return (
     <div className="page">
       <div className="page-head">
@@ -29,7 +25,7 @@ export function Records({ route, overview }: { route: Route; overview: Overview 
         {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go('/records', { tab: k }, true)}>{l}</button>)}
       </div>
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
-      {data && tab === 'sources' && <Sources data={data} overview={overview} />}
+      {tab === 'sources' && <Sources />}
     </div>
   );
 }
@@ -81,43 +77,4 @@ function Documents({ q0 }: { q0: string }) {
 function Snippet({ s }: { s: string }) {
   const parts = s.replace(/\s+/g, ' ').split(/(\[\[.*?\]\])/g);
   return <>{parts.map((p, i) => p.startsWith('[[') ? <mark key={i} style={{ background: 'color-mix(in srgb, var(--warning) 35%, transparent)', color: 'inherit', borderRadius: 3, padding: '0 1px' }}>{p.slice(2, -2)}</mark> : <span key={i}>{p}</span>)}</>;
-}
-
-function Sources({ data, overview }: { data: RecordsData; overview: Overview }) {
-  const { data: prof } = useApi<ProfileData>('/api/profile');
-  return (
-    <div className="grid g2" style={{ alignItems: 'start' }}>
-      {prof && prof.devices.length > 0 && (
-        <section className="card">
-          <div className="card-head"><h2>Devices and apps</h2><span className="small muted">records each one wrote</span></div>
-          <table>
-            <thead><tr><th>Device or app</th><th>From</th><th>To</th><th className="num">Records</th></tr></thead>
-            <tbody>{prof.devices.map(d => (
-              <tr key={d.name}><td>{d.name}<div className="small muted">{d.source}</div></td><td className="num" style={{ whiteSpace: 'nowrap' }}>{d.first ? fmtDate(d.first) : '—'}</td><td className="num" style={{ whiteSpace: 'nowrap' }}>{d.last ? fmtDate(d.last) : '—'}</td>
-                <td className="num">{d.records != null ? `${d.records.toLocaleString('en-US')}${d.unit ? ' ' + d.unit : ''}` : '—'}</td></tr>
-            ))}</tbody>
-          </table>
-        </section>
-      )}
-      <section className="card">
-        <div className="card-head"><h2>Measured data</h2></div>
-        <table>
-          <thead><tr><th>Source</th><th>From</th><th>To</th><th className="num">Measures</th></tr></thead>
-          <tbody>{overview.coverage.map(c => (
-            <tr key={c.source}><td>{c.source}</td><td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDate(c.first)}</td><td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDate(c.last)}</td><td className="num">{c.measures}</td></tr>
-          ))}</tbody>
-        </table>
-      </section>
-      <section className="card">
-        <div className="card-head"><h2>Originals in the archive</h2><span className="small muted">checksummed copies</span></div>
-        <table>
-          <thead><tr><th>Collection</th><th className="num">Files</th><th className="num">Size</th></tr></thead>
-          <tbody>{data.archives.map(a => (
-            <tr key={a.collection}><td>{a.what}</td><td className="num">{a.files.toLocaleString('en-US')}</td><td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtNum(a.bytes / 1e6, 0)} MB</td></tr>
-          ))}</tbody>
-        </table>
-        {data.archives[0]?.verified && <p className="small muted" style={{ margin: '8px 0 0' }}>Every file was read back and its checksum matched on {fmtDate(data.archives[0].verified.slice(0, 10))}.</p>}
-      </section>
-    </div>
-  );
 }

@@ -264,3 +264,12 @@ details summary { cursor: pointer; color: var(--accent-ink); font-size: 14px; }
 .patient-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .chip-soft { font-size: 12.5px; padding: 1px 9px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
 @media (max-width: 900px) { .patient-strip { grid-template-columns: auto minmax(0, 1fr); } .patient-chips, .patient-strip > .small { grid-column: 1 / -1; } }
+
+/* sources */
+.src-row { border-top: 1px solid var(--grid); }
+.src-row:first-child { border-top: 0; }
+.src-head { display: grid; grid-template-columns: 14px minmax(0, 1fr) 140px 110px 150px; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; background: transparent; padding: 11px 0; font: inherit; color: inherit; }
+.src-stat { font-size: 13px; color: var(--ink-2); text-align: right; white-space: nowrap; }
+.src-parts { margin: 0 0 12px 24px; width: calc(100% - 24px); }
+.src-parts td { padding: 5px 8px 5px 0; }
+@media (max-width: 900px) { .src-head { grid-template-columns: 14px minmax(0, 1fr); } .src-stat { grid-column: 2; text-align: left; } }
