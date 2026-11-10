@@ -3,13 +3,10 @@ import { useApi, type Overview } from '../lib/api';
 import { fmtDate, fmtNum } from '../lib/format';
 import { go, type Route } from '../lib/router';
 import { openDoc } from '../components/DocPanel';
-import { BASIS_LABEL, type ProfileData } from '../lib/profile';
-import { DocLink } from '../components/DocPanel';
+import type { ProfileData } from '../lib/profile';
 
 interface RecordsData {
-  excluded: string[];
   archives: { collection: string; what: string; files: number; bytes: number; verified: string | null }[];
-  notes: { file: string; chars: number }[];
 }
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
 interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
@@ -90,24 +87,6 @@ function Sources({ data, overview }: { data: RecordsData; overview: Overview }) 
   const { data: prof } = useApi<ProfileData>('/api/profile');
   return (
     <div className="grid g2" style={{ alignItems: 'start' }}>
-      {prof && (
-        <section className="card" style={{ gridColumn: '1 / -1' }}>
-          <div className="card-head"><h2>Where your profile facts come from</h2><span className="small muted">facts shown in About you</span></div>
-          <div className="table-wrap"><table>
-            <thead><tr><th>Fact</th><th>Value</th><th>How it's known</th><th>Source</th></tr></thead>
-            <tbody>
-              {prof.facts.map(f => (
-                <tr key={f.key}><td style={{ whiteSpace: 'nowrap' }}>{f.label}</td><td><b style={{ fontWeight: 600 }}>{f.value}</b></td><td style={{ whiteSpace: 'nowrap' }}>{BASIS_LABEL[f.basis]}</td>
-                  <td className="small" style={{ color: 'var(--ink-2)' }}>{f.source}{f.as_of ? ` As of ${fmtDate(f.as_of)}.` : ''} {f.source_file && <DocLink file={f.source_file}>Document</DocLink>}</td></tr>
-              ))}
-              {prof.surgeries.map(x => (
-                <tr key={x.name}><td style={{ whiteSpace: 'nowrap' }}>Surgery</td><td><b style={{ fontWeight: 600 }}>{x.name}</b></td><td>{BASIS_LABEL[x.basis]}</td>
-                  <td className="small" style={{ color: 'var(--ink-2)' }}>{x.source} {x.source_file && <DocLink file={x.source_file}>Document</DocLink>}</td></tr>
-              ))}
-            </tbody>
-          </table></div>
-        </section>
-      )}
       {prof && prof.devices.length > 0 && (
         <section className="card">
           <div className="card-head"><h2>Devices and apps</h2><span className="small muted">records each one wrote</span></div>
@@ -138,14 +117,6 @@ function Sources({ data, overview }: { data: RecordsData; overview: Overview }) 
           ))}</tbody>
         </table>
         {data.archives[0]?.verified && <p className="small muted" style={{ margin: '8px 0 0' }}>Every file was read back and its checksum matched on {fmtDate(data.archives[0].verified.slice(0, 10))}.</p>}
-      </section>
-      <section className="card">
-        <div className="card-head"><h2>Left out on purpose</h2></div>
-        <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--ink-2)' }}>{data.excluded.map(x => <li key={x}>{x}</li>)}</ul>
-      </section>
-      <section className="card">
-        <div className="card-head"><h2>Your own notes</h2><span className="small muted">kept separate from documents</span></div>
-        <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--ink-2)' }}>{data.notes.map(n => <li key={n.file}>{n.file} <span className="muted small">· {fmtNum(n.chars / 1000, 0)}K characters</span></li>)}</ul>
       </section>
     </div>
   );

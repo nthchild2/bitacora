@@ -27,8 +27,11 @@ export function openVault(dbPath: string, cacheDir = join(homedir(), '.bitacora'
       const { stamp, age } = stampOf(path);
       // wait until the file has been still for a few seconds, so a rebuild in progress is never read half-written
       if (stamp === current || (current && age < 4000)) return;
+      const next = new DatabaseSync(path, { readOnly: true });
+      // the import pipeline marks the vault while it rebuilds it; keep serving the previous state until it's done
+      try { if ((next.prepare("SELECT value FROM _about WHERE key='build_state'").get() as { value?: string } | undefined)?.value === 'building') { next.close(); return; } } catch { /* older vaults have no marker */ }
       try { v.db?.close(); } catch { /* already closed */ }
-      v.db = new DatabaseSync(path, { readOnly: true });
+      v.db = next;
       if (!cacheIsCurrent(cache, stamp)) buildCache(v.db, cache, stamp);
       tables = new Set((v.db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','view')").all() as { name: string }[]).map(r => r.name));
       current = stamp;

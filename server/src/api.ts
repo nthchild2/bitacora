@@ -66,9 +66,7 @@ export const routes: Record<string, Handler> = {
   '/api/summary': v => summary(v),
 
   '/api/records': v => ({
-    excluded: v.has('vault_notes') ? all(v.db, "SELECT text FROM vault_notes WHERE kind='excluded'").map(r => r.text) : [],
     archives: v.has('archives') ? all(v.db, 'SELECT collection, what, files, bytes, verified FROM archives') : [],
-    notes: v.has('notes') ? all(v.db, 'SELECT file, length(text) AS chars FROM notes') : [],
   }),
 
   '/api/documents': (v, q) => {
