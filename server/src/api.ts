@@ -1,6 +1,7 @@
 // HTTP API over a vault. Read-only: every handler only runs SELECTs.
 import type { Vault } from './vault.ts';
 import { profile, summary } from './profile.ts';
+import { medications } from './medications.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
@@ -64,6 +65,7 @@ export const routes: Record<string, Handler> = {
 
   '/api/profile': v => profile(v),
   '/api/summary': v => summary(v),
+  '/api/medications': v => medications(v),
 
   '/api/sources': v => {
     if (!v.has('sources')) return [];

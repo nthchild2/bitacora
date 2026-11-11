@@ -9,6 +9,7 @@ import { Imaging } from './screens/Imaging';
 import { Records } from './screens/Records';
 import { Summary } from './screens/Summary';
 import { Timeline } from './screens/Timeline';
+import { Medications } from './screens/Medications';
 import { DocPanel } from './components/DocPanel';
 
 const I = {
@@ -34,7 +35,7 @@ const NAV: { path: string; label: string; icon: keyof typeof I; ready: boolean }
   { path: '/compare', label: 'Compare', icon: 'compare', ready: true },
   { path: '/labs', label: 'Labs', icon: 'labs', ready: true },
   { path: '/timeline', label: 'Timeline', icon: 'timeline', ready: true },
-  { path: '/medications', label: 'Medications', icon: 'meds', ready: false },
+  { path: '/medications', label: 'Medications', icon: 'meds', ready: true },
   { path: '/sleep', label: 'Sleep', icon: 'sleep', ready: false },
   { path: '/heart', label: 'Heart', icon: 'heart', ready: false },
   { path: '/insights', label: 'Insights', icon: 'insights', ready: false },
@@ -79,8 +80,9 @@ export function App() {
         {overview && route.path === '/imaging' && <Imaging />}
         {overview && route.path === '/timeline' && <Timeline />}
         {overview && route.path === '/summary' && <Summary />}
+        {overview && route.path === '/medications' && <Medications route={route} />}
         {overview && route.path === '/records' && <Records route={route} overview={overview} />}
-        {overview && !['/today', '/summary', '/compare', '/labs', '/imaging', '/timeline', '/records'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
+        {overview && !['/today', '/summary', '/compare', '/labs', '/imaging', '/timeline', '/medications', '/records'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
       </main>
       <DocPanel />
     </div>

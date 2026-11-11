@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApi, type Metric, type Overview, type Series, type Spans, type Treatment, type DailyRow, type PointRow } from '../lib/api';
 import { DAY, fmtDate, fmtNum, iso, t, SLOTS } from '../lib/format';
 import { go, type Route } from '../lib/router';
@@ -44,6 +44,9 @@ export function Compare({ route, overview }: { route: Route; overview: Overview 
   const showRange = q.get('band') === '1';
   const view = q.get('view') ?? 'chart';
   const [highlight, setHighlight] = useState<Treatment | null>(null);
+  // a link from Medications names the treatment to shade
+  const hl = q.get('hl');
+  useEffect(() => { if (hl && spans) setHighlight(spans.treatments.find(x => x.name === hl) ?? null); }, [hl, spans]);
   const [pickerOpen, setPickerOpen] = useState(() => innerWidth >= 1280);
 
   const set = (patch: Record<string, string | undefined>, replace = true) => {

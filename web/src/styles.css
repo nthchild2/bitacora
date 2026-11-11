@@ -273,3 +273,47 @@ details summary { cursor: pointer; color: var(--accent-ink); font-size: 14px; }
 .src-parts { margin: 0 0 12px 24px; width: calc(100% - 24px); }
 .src-parts td { padding: 5px 8px 5px 0; }
 @media (max-width: 900px) { .src-head { grid-template-columns: 14px minmax(0, 1fr); } .src-stat { grid-column: 2; text-align: left; } }
+
+/* medications: one row per treatment on a shared time axis. One hue; a filled mark is documented or measured, an outlined one is what you said. */
+.rx-top { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+.rx-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.rx-legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--ink-3); margin: 0 0 10px; align-items: center; }
+.rx-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.rx-key { display: inline-block; flex: none; }
+.rx-key.bar { width: 22px; height: 10px; border-radius: 4px; background: var(--s1); }
+.rx-key.bar.said, .rx-bar.said { background: color-mix(in srgb, var(--s1) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--s1); }
+.rx-key.dot { width: 9px; height: 9px; transform: rotate(45deg); background: var(--s1); border-radius: 2px; margin: 0 2px; }
+.rx-key.lead { width: 16px; border-top: 3px dotted var(--s1); }
+.rx-chart { position: relative; }
+.rx-axis { display: grid; grid-template-columns: var(--rx-label) minmax(0, 1fr); gap: 12px; font-size: 12px; color: var(--ink-3); height: 24px; position: sticky; top: 0; z-index: 2; background: var(--surface); }
+.rx-axis > div { position: relative; }
+.rx-axis span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+.rx-body { position: relative; }
+.rx-grid { position: absolute; top: 0; bottom: 0; left: calc(var(--rx-label) + 12px); right: 0; pointer-events: none; }
+.rx-grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid); }
+.rx-grid i.today { background: var(--axis); }
+.rx-group { padding: 12px 0 4px 6px; position: relative; }
+.rx-row { display: grid; grid-template-columns: var(--rx-label) minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; height: 26px; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; position: relative; border-radius: 6px; }
+.rx-row:hover, .rx-row[aria-expanded="true"] { background: var(--surface-2); }
+.rx-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; padding-left: 6px; }
+.rx-row[aria-expanded="true"] .rx-name { font-weight: 600; }
+.rx-track { position: relative; height: 26px; display: block; }
+.rx-bar { position: absolute; top: 8px; height: 10px; min-width: 6px; border-radius: 4px; background: var(--s1); }
+.rx-bar.open-l { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.rx-bar.open-r { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rx-lead { position: absolute; top: 11.5px; width: 16px; margin-left: -19px; border-top: 3px dotted var(--s1); }
+.rx-dot { position: absolute; top: 8px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: var(--s1); border-radius: 2px; }
+.rx-dot.said { background: var(--surface); box-shadow: inset 0 0 0 2px var(--s1); }
+.rx-detail { position: relative; margin: 4px 0 10px calc(var(--rx-label) + 12px); padding: 12px 14px; background: var(--surface-2); border-radius: 8px; font-size: 13.5px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.rx-fx { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.rx-fx i { font-style: normal; font-size: 11px; width: 12px; text-align: center; color: var(--ink-3); flex: none; }
+.rx-fx.better i { color: var(--good-ink); }
+.rx-fx.worse i { color: var(--critical-ink); }
+.rx-fxtable th { white-space: normal; vertical-align: bottom; line-height: 1.25; min-width: 84px; }
+.rx-fxrow { cursor: pointer; }
+.rx-fxrow:hover td { background: var(--surface-2); }
+.rx-fxbtn { display: inline-flex; gap: 8px; align-items: baseline; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+@media (max-width: 1000px) { .rx-top { grid-template-columns: 1fr; } .rx-detail { margin-left: 0; } }
+.rx-docs td:first-child, .rx-docs th:first-child { padding-left: 22px; width: 34%; }
+.rx-docs .rx-doc td { padding: 14px 0 6px; font-size: 13px; border-bottom: 1px solid var(--grid); }
+.rx-docs tbody:first-of-type .rx-doc td { padding-top: 8px; }

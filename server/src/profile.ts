@@ -104,10 +104,15 @@ function otherClinicians(v: Vault) {
   return [...out.values()].sort((a, b) => (b.last ?? '').localeCompare(a.last ?? ''));
 }
 
+/** A course counts as still running when it has no end date, or ends within a week of the latest data. */
+export function runningSince(v: Vault) {
+  const latest: string = one(v.cache, "SELECT max(last) AS d FROM metrics WHERE id NOT LIKE 'lab:%'")?.d ?? today();
+  return { latest, recent: new Date(Date.parse(latest) - 7 * 864e5).toISOString().slice(0, 10) };
+}
+
 /** The patient summary: conditions with the evidence linked to each, and the medicines being taken now. */
 export function summary(v: Vault) {
-  const latest = one(v.cache, "SELECT max(last) AS d FROM metrics WHERE id NOT LIKE 'lab:%'")?.d ?? today();
-  const recent = new Date(Date.parse(latest) - 7 * 864e5).toISOString().slice(0, 10);
+  const { recent } = runningSince(v);
   const known = new Map(all(v.cache, 'SELECT id, label, unit, kind FROM metrics').map(m => [m.id, m]));
   const conditions = !v.has('conditions') ? [] : all(v.db, 'SELECT * FROM conditions').map(c => {
     const terms: string[] = JSON.parse(c.match || '[]');
