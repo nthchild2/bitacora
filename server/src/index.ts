@@ -1,9 +1,11 @@
 // Local API server. Binds to 127.0.0.1 only; it serves one vault, read-only.
+// It asks nothing of the outside world, with one exception a person has to switch on: street-map images (see tiles.ts).
 import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { resolve, sep, extname } from 'node:path';
 import { openVault } from './vault.ts';
 import { routes } from './api.ts';
+import { tile } from './tiles.ts';
 
 const dbPath = process.env.VAULT_DB;
 if (!dbPath) {
@@ -29,6 +31,15 @@ createServer((req, res) => {
       res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
       createReadStream(file).pipe(res);
     } catch { res.writeHead(404); res.end(); }
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/tile') {
+    const n = (k: string) => Number(url.searchParams.get(k) ?? NaN);
+    tile(n('z'), n('x'), n('y')).then(png => {
+      if (!png) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=604800' });
+      res.end(png);
+    });
     return;
   }
   const h = routes[url.pathname];

@@ -163,9 +163,17 @@ function One({ item }: { item: Item }) {
   );
 }
 
-/** The route as recorded: every point joined to the next by a straight line, in true proportions, north up. No map underneath, so nothing leaves this computer. */
+/** Whether routes are drawn over a street map. Off until a person switches it on, because the map images come from OpenStreetMap. */
+function useStreets(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => { try { return localStorage.getItem('workouts.streets') === '1'; } catch { return false; } });
+  return [on, v => { setOn(v); try { localStorage.setItem('workouts.streets', v ? '1' : '0'); } catch { /* private mode */ } }];
+}
+
+/** The route as recorded: every point joined to the next by a straight line, in true proportions, north up.
+ *  On its own it is only the shape, and nothing leaves this computer; with the street map switched on it is drawn over the streets. */
 function RouteMap({ r, at, start }: { r: RouteData; at: number | null; start: string }) {
   const [ref, w] = useWidth<HTMLDivElement>();
+  const [streets, setStreets] = useStreets();
   const geo = useMemo(() => {
     const n = r.lat.length, mid = (Math.min(...r.lat) + Math.max(...r.lat)) / 2;
     const kx = 111320 * Math.cos((mid * Math.PI) / 180), ky = 110540;   // metres in a degree of longitude and of latitude here
@@ -178,9 +186,9 @@ function RouteMap({ r, at, start }: { r: RouteData; at: number | null; start: st
   const k = Math.min((w - 2 * pad) / Math.max(geo.wide, 1), (h - 2 * pad) / Math.max(geo.tall, 1));
   const ox = (w - geo.wide * k) / 2, oy = (h - geo.tall * k) / 2;
   const px = (i: number) => ox + geo.xs[i] * k, py = (i: number) => oy + geo.ys[i] * k;
-  let path = '';
   const gap = gapOf(r.t);
-  for (let i = 0; i < geo.n; i++) path += `${i === 0 || r.t[i] - r.t[i - 1] > gap ? 'M' : 'L'}${px(i).toFixed(1)} ${py(i).toFixed(1)}`;
+  let path = '';
+  if (!streets) for (let i = 0; i < geo.n; i++) path += `${i === 0 || r.t[i] - r.t[i - 1] > gap ? 'M' : 'L'}${px(i).toFixed(1)} ${py(i).toFixed(1)}`;
   const bar = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1].find(m => m * k <= 130) ?? 1;
   let near = -1;
   if (at != null) { let lo = 0, hi = geo.n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (r.t[m] < at) lo = m + 1; else hi = m; } near = lo > 0 && at - r.t[lo - 1] < r.t[lo] - at ? lo - 1 : lo; if (Math.abs(r.t[near] - at) > gap) near = -1; }
@@ -188,7 +196,8 @@ function RouteMap({ r, at, start }: { r: RouteData; at: number | null; start: st
   const at2 = (sec: number) => new Date(t0.getTime() + sec * 1000).toISOString().slice(11, 16);
   return (
     <div ref={ref} className="wk-map">
-      {w > 0 && (
+      {w > 0 && streets && <Streets r={r} w={w} h={h} near={near} gap={gap} />}
+      {w > 0 && !streets && (
         <svg width={w} height={h} role="img" aria-label="The route of this workout, north up">
           <path className="under" d={path} /><path className="line" d={path} />
           <circle className="end" cx={px(last)} cy={py(last)} r={6} />
@@ -201,7 +210,64 @@ function RouteMap({ r, at, start }: { r: RouteData; at: number | null; start: st
       <div className="legend">
         <span><i className="wk-dot start" />Start · {at2(r.t[0])}</span><span><i className="wk-dot end" />End · {at2(r.t[last])}</span>
         <span>{geo.n.toLocaleString('en-US')} points</span>{geo.acc != null && <span>Position within {fmtNum(geo.acc, 0)} m (median)</span>}
+        <button className="chipbtn wk-streets" aria-pressed={streets} onClick={() => setStreets(!streets)} title="Draws the route over streets. The map images for this area are fetched from OpenStreetMap the first time and kept on this computer.">Street map</button>
       </div>
+    </div>
+  );
+}
+
+// the map's own way of flattening the globe: 0 to 1 across the world, west to east and north to south
+const mercX = (lon: number) => (lon + 180) / 360;
+const mercY = (lat: number) => { const s = Math.sin((lat * Math.PI) / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
+const TILE = 256;
+
+/** The route over a street map that can be dragged and zoomed. The map is made of square images, each fetched once through this app and kept. */
+function Streets({ r, w, h, near, gap }: { r: RouteData; w: number; h: number; near: number; gap: number }) {
+  const world = useMemo(() => {
+    const x = r.lon.map(mercX), y = r.lat.map(mercY);
+    return { x, y, x0: Math.min(...x), x1: Math.max(...x), y0: Math.min(...y), y1: Math.max(...y) };
+  }, [r]);
+  const fitted = () => {
+    let z = 18;
+    while (z > 2 && ((world.x1 - world.x0) * TILE * 2 ** z > w - 80 || (world.y1 - world.y0) * TILE * 2 ** z > h - 80)) z--;
+    return { z, cx: (world.x0 + world.x1) / 2, cy: (world.y0 + world.y1) / 2 };
+  };
+  const [view, setView] = useState(fitted);
+  const [drag, setDrag] = useState<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const size = TILE * 2 ** view.z, left = view.cx * size - w / 2, top = view.cy * size - h / 2;
+  const sx = (i: number) => world.x[i] * size - left, sy = (i: number) => world.y[i] * size - top;
+  let path = '';
+  for (let i = 0; i < world.x.length; i++) path += `${i === 0 || r.t[i] - r.t[i - 1] > gap ? 'M' : 'L'}${sx(i).toFixed(1)} ${sy(i).toFixed(1)}`;
+  // on a sharp screen the squares one level finer are drawn at half size, so the streets stay crisp
+  const finer = typeof devicePixelRatio === 'number' && devicePixelRatio > 1.5 && view.z < 19 ? 1 : 0, tz = view.z + finer, n = 2 ** tz, ts = TILE / 2 ** finer;
+  const tiles: { key: string; x: number; y: number; l: number; t: number }[] = [];
+  for (let ty = Math.floor(top / ts); ty <= Math.floor((top + h) / ts); ty++) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = Math.floor(left / ts); tx <= Math.floor((left + w) / ts); tx++) tiles.push({ key: `${tz}/${tx}/${ty}`, x: ((tx % n) + n) % n, y: ty, l: Math.round(tx * ts - left), t: Math.round(ty * ts - top) });
+  }
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * view.cy))) * 180) / Math.PI;
+  const perPx = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / size;   // metres across one pixel at the middle of the view
+  const bar = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10].find(m => m / perPx <= 120) ?? 10;
+  const zoom = (d: number) => setView(v => ({ ...v, z: Math.min(19, Math.max(2, v.z + d)) }));
+  const down = (e: PointerEvent<HTMLDivElement>) => { if ((e.target as HTMLElement).closest('button, a')) return; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the drag still works while the pointer stays over the map */ } setDrag({ x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }); };
+  const move = (e: PointerEvent<HTMLDivElement>) => { if (drag) setView(v => ({ ...v, cx: drag.cx - (e.clientX - drag.x) / size, cy: drag.cy - (e.clientY - drag.y) / size })); };
+  const end = world.x.length - 1;
+  return (
+    <div className="wk-street" style={{ height: h }} onPointerDown={down} onPointerMove={move} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
+      <div className="wk-tiles">{tiles.map(t => <img key={t.key} src={`/api/tile?z=${tz}&x=${t.x}&y=${t.y}`} alt="" draggable={false} style={{ left: t.l, top: t.t, width: ts, height: ts }} />)}</div>
+      <svg width={w} height={h} role="img" aria-label="The route of this workout over a street map, north up">
+        <path className="under" d={path} /><path className="line" d={path} />
+        <circle className="end" cx={sx(end)} cy={sy(end)} r={6} />
+        <circle className="start" cx={sx(0)} cy={sy(0)} r={6} />
+        {near >= 0 && <circle className="here" cx={sx(near)} cy={sy(near)} r={7} />}
+      </svg>
+      <div className="wk-zoom">
+        <button onClick={() => zoom(1)} disabled={view.z >= 19} aria-label="Zoom in">+</button>
+        <button onClick={() => zoom(-1)} disabled={view.z <= 2} aria-label="Zoom out">−</button>
+        <button onClick={() => setView(fitted())} aria-label="Fit the whole route" title="Fit the whole route">⤢</button>
+      </div>
+      <div className="wk-scale"><i style={{ width: bar / perPx }} />{bar >= 1000 ? `${bar / 1000} km` : `${bar} m`}</div>
+      <a className="wk-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
     </div>
   );
 }

@@ -505,3 +505,28 @@ a.labgrid:hover .labname b { text-decoration: underline; text-underline-offset: 
 .bt-readings .chipbtn span { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
 .bt-readings .chipbtn[aria-pressed="true"] span { color: inherit; }
 .bt-readings + .wk-figs { margin-bottom: 18px; }
+
+/* ── workouts: the route over a street map ── */
+.wk-map .legend { align-items: center; padding-top: 10px; }
+.wk-streets { margin-left: auto; height: 30px; }
+.wk-street { position: relative; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--fill-2); }
+.wk-street:active { cursor: grabbing; }
+.wk-tiles img { position: absolute; display: block; max-width: none; pointer-events: none; }
+.wk-street svg { position: absolute; inset: 0; pointer-events: none; }
+.wk-street .under { stroke: #ffffff; stroke-width: 8; opacity: 0.92; }
+.wk-street .line { stroke: #4f46e5; stroke-width: 3.5; }
+.wk-street .start { fill: #3f9142; stroke: #ffffff; }
+.wk-street .end { fill: #ffffff; stroke: #12142b; }
+.wk-street .here { fill: #ea580c; stroke: #ffffff; }
+.wk-zoom { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; }
+.wk-zoom button { width: 34px; height: 34px; border: 0; border-radius: 10px; background: var(--card-solid); color: var(--text); box-shadow: var(--elev-pop); font-size: 18px; font-weight: 650; line-height: 1; cursor: pointer; }
+.wk-zoom button:disabled { opacity: 0.45; cursor: default; }
+.wk-scale, .wk-credit { position: absolute; bottom: 8px; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 8px; background: color-mix(in srgb, var(--card-solid) 88%, transparent); color: var(--text-2); }
+.wk-scale { left: 10px; display: flex; align-items: center; gap: 7px; }
+.wk-scale i { display: block; height: 5px; border: 1.5px solid var(--text-2); border-top: 0; }
+.wk-credit { right: 10px; font-weight: 500; }
+/* the map images are drawn for a light page; on the dark theme they are turned dark and calmed, keeping water blue and parks green */
+:root[data-theme="dark"] .wk-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7); }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .wk-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7); } }
+:root[data-theme="dark"] .wk-street .line { stroke: #b3a8ff; } :root[data-theme="dark"] .wk-street .under { stroke: #14151d; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .wk-street .line { stroke: #b3a8ff; } :root:where(:not([data-theme="light"])) .wk-street .under { stroke: #14151d; } }
