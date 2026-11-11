@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useApi } from '../lib/api';
-import { DAY, fmtDate, fmtMonth, iso, t } from '../lib/format';
+import { DAY, fmtDate, fmtMonth, fmtShort, iso, t } from '../lib/format';
 import { go, href, type Route } from '../lib/router';
 import { timeTicks } from '../charts/axis';
 import { useWidth } from '../charts/useWidth';
 import { BasisIcon, BasisLegend, BasisMark } from '../components/Basis';
 import { openDoc } from '../components/DocPanel';
 import { BASIS_LABEL, type Basis } from '../lib/profile';
-import { PageHead } from '../components/ui';
+import { Badge, PageHead, Segmented, groupColor } from '../components/ui';
 
 interface Rx {
   name: string; group: string | null; kind: 'span' | 'point' | 'undated'; start: string | null; end: string | null;
@@ -36,67 +36,102 @@ function duration(x: Rx, today: string): string {
 }
 const effectsFor = (x: Rx, rows: EffectRow[]) => rows.filter(r => x.name.toLowerCase().includes(r.treatment.toLowerCase()));
 
+const tint = (c: string) => ({ ['--c' as string]: c });
+
 export function Medications({ route }: { route: Route }) {
   const { data } = useApi<MedsData>('/api/medications');
   if (!data) return <><PageHead title="Medications" /><p className="muted">Loading…</p></>;
+  const T = t(data.today), since = T - 183 * DAY;
   const current = data.treatments.filter(x => x.current).sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''));
   const undated = data.treatments.filter(x => x.kind === 'undated');
+  const dated = data.treatments.filter(x => x.kind !== 'undated' && x.start);
   const used = new Set<Basis>([...data.treatments.map(x => x.basis), ...data.equipment.map(e => e.basis)]);
+  const longest = current.reduce<Rx | null>((a, x) => (!a || x.start! < a.start! ? x : a), null), latest = current[0] ?? null;
+  const spans = data.treatments.filter(x => x.kind === 'span' && x.start);
+  const started = spans.filter(x => !x.startUnknown && t(x.start!) >= since).length;
+  const stopped = spans.filter(x => !ongoing(x) && x.end && t(x.end) >= since).length;
+  const oneOffs = data.treatments.filter(x => x.kind === 'point' && x.start && t(x.start) >= since).length;
+  const first = dated.reduce<string | null>((a, x) => (!a || x.start! < a ? x.start! : a), null);
+
   return (
     <div className="page">
-      <PageHead title="Medications">
+      <PageHead title="Medications" sub={`${data.treatments.length} treatments on record${first ? ` · since ${fmtMonth(first)}` : ''}`}>
         <BasisLegend used={used} />
       </PageHead>
 
-      <div className="grid rx-top">
-        <section className="surface">
-          <div className="surface-head"><h2>Current</h2><span className="small muted">{current.length}</span></div>
-          {current.map(m => (
-            <div key={m.name} className="kv-row">
-              <span style={{ minWidth: 0 }}><b style={{ fontWeight: 600 }}>{m.name}</b>{m.group && <span className="small muted"> · {m.group}</span>}</span>
-              <span className="small muted kv-right" style={{ whiteSpace: 'nowrap' }}>since {m.startApprox ? `about ${fmtMonth(m.start!)}` : fmtDate(m.start!)}<BasisMark b={m.basis} style={{ marginLeft: 8 }} /></span>
+      <div className="cols-hero">
+        <section className="surface hero" style={{ ['--c-page' as string]: 'var(--brand)' }}>
+          <div className="top">
+            <div>
+              <div className="caption"><Badge icon="pill" color="var(--hero-accent)" />Taking now</div>
+              <div className="big">{current.length}<small>{current.length === 1 ? 'treatment' : 'treatments'}</small></div>
             </div>
-          ))}
-          {!current.length && <p className="muted small">None.</p>}
-        </section>
-        {data.equipment.length > 0 && (
-          <section className="surface">
-            <div className="surface-head"><h2>Equipment</h2></div>
-            {data.equipment.map(e => (
-              <div key={e.name} className="kv-row">
-                <span style={{ minWidth: 0 }}><b style={{ fontWeight: 600 }}>{e.name}</b>{e.detail && <span className="small muted" style={{ display: 'block' }}>{e.detail}</span>}</span>
-                <span className="small muted kv-right">
-                  {e.items != null && <span className="num">{e.items.toLocaleString('en-US')} {e.unit}</span>}
-                  {e.first && <span style={{ whiteSpace: 'nowrap' }}>&nbsp;· {fmtDate(e.first)} – {fmtDate(e.last ?? e.first)}</span>}
-                  <BasisMark b={e.basis} style={{ marginLeft: 8 }} />
-                </span>
+            <div className="herofigs">
+              {longest && <div className="herofig"><span>Longest running</span><b>{duration(longest, data.today)}</b><small>{longest.name}</small></div>}
+              {latest && <div className="herofig"><span>Latest start</span><b>{latest.startApprox ? fmtMonth(latest.start!) : fmtShort(latest.start!)}</b><small>{latest.name}</small></div>}
+              <div className="herofig"><span>Last 6 months</span><b>{started} started</b><small>{stopped} stopped{oneOffs ? ` · ${oneOffs} one-off${oneOffs === 1 ? '' : 's'}` : ''}</small></div>
+            </div>
+          </div>
+          <div className="rx-now">
+            {current.map(m => (
+              <div key={m.name} className="rx-nowrow" style={tint(groupColor(m.group))}>
+                <i aria-hidden />
+                <span className="rx-nowname"><b title={m.name}>{m.name}</b>{m.group && <small>{m.group}</small>}</span>
+                <span className="rx-nowsince">since {m.startApprox ? `about ${fmtMonth(m.start!)}` : fmtDate(m.start!)}<small>{duration(m, data.today)}</small></span>
+                <BasisMark b={m.basis} />
               </div>
             ))}
-          </section>
-        )}
+            {!current.length && <p className="small">Nothing current.</p>}
+          </div>
+        </section>
+
+        <div className="rx-side">
+          {data.equipment.length > 0 && (
+            <section className="surface">
+              <header><h2>Equipment</h2><span>{data.equipment.length}</span></header>
+              {data.equipment.map(e => (
+                <div key={e.name} className="kv-row rx-equip">
+                  <span><b>{e.name}</b>{e.detail && <small>{e.detail}</small>}</span>
+                  <span className="rx-equipright">
+                    {e.items != null && <b className="num">{e.items.toLocaleString('en-US')} {e.unit}</b>}
+                    {e.first && <small>{fmtDate(e.first)} – {fmtDate(e.last ?? e.first)}</small>}
+                  </span>
+                  <BasisMark b={e.basis} />
+                </div>
+              ))}
+            </section>
+          )}
+          {undated.length > 0 && (
+            <section className="surface">
+              <header><h2>Dates unknown</h2><span>{undated.length}</span></header>
+              {undated.map(x => <Undated key={x.name} x={x} fx={effectsFor(x, data.effects.rows)} />)}
+            </section>
+          )}
+        </div>
       </div>
 
       <History data={data} route={route} />
 
-      {undated.length > 0 && (
-        <section className="surface">
-          <div className="surface-head"><h2>Dates unknown</h2><span className="small muted">{undated.length}</span></div>
-          {undated.map(x => (
-            <div key={x.name} className="kv-row" style={{ alignItems: 'baseline' }}>
-              <span style={{ minWidth: 0 }}>
-                <b style={{ fontWeight: 600 }}>{x.name}</b>
-                {x.note && <span className="small" style={{ display: 'block', color: 'var(--ink-2)' }}>{x.note}</span>}
-                <Effects list={effectsFor(x, data.effects.rows)} />
-              </span>
-              <BasisMark b={x.basis} />
-            </div>
-          ))}
-        </section>
-      )}
-
       {data.effects.rows.length > 0 && <EffectsTable areas={data.effects.areas} rows={data.effects.rows} />}
 
       {data.documents.length > 0 && <DocMeds docs={data.documents} />}
+    </div>
+  );
+}
+
+/** A treatment with no dates: its name and how many effects were reported for it; opening it shows the note and the effects. */
+function Undated({ x, fx }: { x: Rx; fx: EffectRow[] }) {
+  const [open, setOpen] = useState(false);
+  const n = fx.reduce((a, r) => a + Object.keys(r.cells).length, 0), more = !!x.note || n > 0;
+  return (
+    <div className="rx-undated">
+      <button className="rx-undhead" onClick={() => more && setOpen(o => !o)} aria-expanded={more ? open : undefined} style={{ cursor: more ? 'pointer' : 'default' }}>
+        <span className="cond-caret" aria-hidden>{more ? (open ? '▾' : '▸') : ''}</span>
+        <b>{x.name}</b>
+        <span>{n > 0 && `${n} effect${n === 1 ? '' : 's'}`}</span>
+        <BasisMark b={x.basis} />
+      </button>
+      {open && <div className="rx-undbody">{x.note && <div className="rx-note">{x.note}</div>}<Effects list={fx} /></div>}
     </div>
   );
 }
@@ -111,7 +146,7 @@ function DocMeds({ docs }: { docs: DocMed[] }) {
   const span = (g: DocMed[]) => { const ds = g.map(d => d.date).filter(Boolean).sort() as string[]; return !ds.length ? 'Undated' : ds[0] === ds[ds.length - 1] ? fmtDate(ds[0]) : `${fmtDate(ds[0])} – ${fmtDate(ds[ds.length - 1])}`; };
   return (
     <section className="surface">
-      <div className="surface-head"><h2>In documents</h2><span className="small muted">{docs.length}</span></div>
+      <div className="surface-head"><h2>In documents</h2><span>{docs.length} medicines · {groups.length} documents</span></div>
       <div className="table-wrap">
         <table className="rx-docs">
           <thead><tr><th>Medicine</th><th>Dose</th><th>How often</th><th>For</th><th>Status</th></tr></thead>
@@ -125,7 +160,7 @@ function DocMeds({ docs }: { docs: DocMed[] }) {
               </tr>
               {g.map((d, i) => (
                 <tr key={i}>
-                  <td><b style={{ fontWeight: 600 }}>{d.drug}</b>{d.route && <span className="muted small"> · {d.route}</span>}</td>
+                  <td><b>{d.drug}</b>{d.route && <span className="muted small"> · {d.route}</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{d.dose ?? ''}</td>
                   <td>{d.frequency ?? ''}</td>
                   <td>{d.duration ?? ''}</td>
@@ -140,14 +175,15 @@ function DocMeds({ docs }: { docs: DocMed[] }) {
   );
 }
 
+/** One reported effect as a chip: the glyph and the word carry it, the tint only reinforces. */
+const Chip = ({ e, children }: { e: Effect; children?: React.ReactNode }) => <span className={`fxchip ${e}`}><i aria-hidden>{GLYPH[e]}</i>{children ?? WORD[e]}</span>;
+
 function Effects({ list }: { list: EffectRow[] }) {
   const items = list.flatMap(r => Object.entries(r.cells).map(([area, c]) => ({ area, ...c })));
   if (!items.length) return null;
   return (
-    <span style={{ display: 'flex', flexDirection: 'column', gap: 1, marginTop: 4 }}>
-      {items.map(c => (
-        <span key={c.area} className="small"><span className={`rx-fx ${c.effect}`}><i aria-hidden>{GLYPH[c.effect]}</i>{c.area}: {WORD[c.effect].toLowerCase()}</span>{c.note && <span className="muted"> · {c.note}</span>}</span>
-      ))}
+    <span className="fxlist">
+      {items.map(c => <span key={c.area}><Chip e={c.effect} /><b>{c.area}</b>{c.note && <span className="muted"> · {c.note}</span>}</span>)}
     </span>
   );
 }
@@ -187,18 +223,11 @@ function History({ data, route }: { data: MedsData; route: Route }) {
 
   return (
     <section className="surface">
-      <div className="surface-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className="surface-head">
         <h2>History</h2>
         <div className="rx-controls">
-          {view === 'chart' && (
-            <div className="segmented" role="group" aria-label="Period">
-              {RANGES.map(([id, l]) => <button key={id} aria-pressed={range === id} onClick={() => set({ r: id })}>{l}</button>)}
-            </div>
-          )}
-          <div className="segmented" role="group" aria-label="View">
-            <button aria-pressed={view === 'chart'} onClick={() => set({ view: 'chart' })}>Chart</button>
-            <button aria-pressed={view === 'table'} onClick={() => set({ view: 'table' })}>Table</button>
-          </div>
+          {view === 'chart' && <Segmented label="Period" value={range} options={RANGES.map(r => [r[0], r[1]] as [string, string])} onChange={r => set({ r })} />}
+          <Segmented label="View" value={view === 'table' ? 'table' : 'chart'} options={[['chart', 'Chart'], ['table', 'Table']]} onChange={v => set({ view: v })} />
         </div>
       </div>
 
@@ -209,12 +238,12 @@ function History({ data, route }: { data: MedsData; route: Route }) {
             <tbody>
               {[...data.treatments].sort((a, b) => (b.start ?? '').localeCompare(a.start ?? '')).map(x => (
                 <tr key={key(x)}>
-                  <td><b style={{ fontWeight: 600 }}>{x.name}</b>{x.note && <span className="small" style={{ display: 'block', color: 'var(--ink-2)', maxWidth: 620 }}>{x.note}</span>}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{x.group ?? ''}</td>
+                  <td><b>{x.name}</b>{x.note && <span className="small" style={{ display: 'block', color: 'var(--text-2)', maxWidth: 620 }}>{x.note}</span>}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{x.group && <span className="rowlabel"><i className="swatch" style={{ background: groupColor(x.group) }} />{x.group}</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{x.kind === 'undated' ? 'Unknown' : x.kind === 'point' ? fmtDate(x.start!) : startText(x)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{x.kind === 'span' ? endText(x) : ''}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{duration(x, data.today)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', color: 'var(--ink-2)' }}><BasisIcon b={x.basis} size={14} />{BASIS_LABEL[x.basis]}</span></td>
+                  <td style={{ whiteSpace: 'nowrap' }}><span className="rowlabel" style={{ color: 'var(--text-2)', gap: 6 }}><BasisIcon b={x.basis} size={14} />{BASIS_LABEL[x.basis]}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -222,8 +251,8 @@ function History({ data, route }: { data: MedsData; route: Route }) {
         </div>
       ) : (
         <>
-          <div className="legend" aria-label="How to read the chart">
-            <span><i className="rx-key bar" />Documented or measured</span>
+          <div className="legend rx-legend" aria-label="How to read the chart">
+            <span><i className="rx-key bar" />Documented or device</span>
             <span><i className="rx-key bar said" />You said</span>
             <span><i className="rx-key dot" />One-off</span>
             <span><i className="rx-key lead" />Start unknown</span>
@@ -238,8 +267,8 @@ function History({ data, route }: { data: MedsData; route: Route }) {
                     <i className="today" style={{ left: `${pct(today)}%` }} />
                   </div>
                   {groups.map(([g, rows]) => (
-                    <div key={g}>
-                      <h3 className="rx-group">{g}</h3>
+                    <div key={g} style={tint(groupColor(g === 'Other' ? null : g))}>
+                      <h3 className="rx-group"><i className="swatch" style={{ background: 'var(--c)' }} />{g}<span>{rows.length}</span></h3>
                       {rows.map(x => {
                         const k = key(x), isOpen = open === k, said = x.basis === 'reported';
                         const a = t(x.start!), l = pct(a), r = pct(endOf(x));
@@ -260,14 +289,15 @@ function History({ data, route }: { data: MedsData; route: Route }) {
                             </button>
                             {isOpen && (
                               <div className="rx-detail">
-                                <div><b style={{ fontWeight: 600 }}>{x.name}</b></div>
-                                <div className="small" style={{ color: 'var(--ink-2)', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                                  <span>{[when(x), duration(x, data.today)].filter(Boolean).join(' · ')}</span>
-                                  <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>· <BasisIcon b={x.basis} size={14} />{BASIS_LABEL[x.basis]}</span>
+                                <b className="rx-detailname">{x.name}</b>
+                                <div className="factchips">
+                                  <span className="factchip">{when(x)}</span>
+                                  {duration(x, data.today) && <span className="factchip"><b>{duration(x, data.today)}</b></span>}
+                                  <span className="factchip rowlabel" style={{ gap: 6 }}><BasisIcon b={x.basis} size={14} />{BASIS_LABEL[x.basis]}</span>
                                 </div>
-                                {x.note && <div style={{ maxWidth: 760 }}>{x.note}</div>}
+                                {x.note && <div className="rx-note">{x.note}</div>}
                                 <Effects list={list} />
-                                <a className="chipbtn" style={{ marginTop: 2 }} href={href('/compare', {
+                                <a className="chipbtn" href={href('/compare', {
                                   from: iso(a - (x.kind === 'point' ? 45 : 30) * DAY),
                                   ...(ongoing(x) ? {} : { to: iso(t(x.kind === 'point' ? x.start! : x.end!) + (x.kind === 'point' ? 45 : 30) * DAY) }),
                                   hl: x.name,
@@ -283,10 +313,10 @@ function History({ data, route }: { data: MedsData; route: Route }) {
               </>
             )}
           </div>
-          {hidden > 0 && <p className="small muted" style={{ margin: '10px 0 0' }}>{hidden} earlier · <a href="#" onClick={e => { e.preventDefault(); set({ r: 'all' }); }}>Show all</a></p>}
+          {hidden > 0 && <div className="factchips" style={{ marginTop: 12 }}><span className="factchip"><b>{hidden}</b> earlier than this period</span><button className="chipbtn ghost" onClick={() => set({ r: 'all' })}>Show all</button></div>}
           {tip && open !== key(tip.rx) && (
             <div className="tip" style={{ left: Math.min(tip.x + 14, innerWidth - 300), top: Math.min(tip.y + 16, innerHeight - 90), maxWidth: 280 }}>
-              <div style={{ fontWeight: 650 }}>{tip.rx.name}</div>
+              <b>{tip.rx.name}</b>
               <div className="t-date" style={{ margin: '2px 0 0' }}>{[when(tip.rx), duration(tip.rx, data.today)].filter(Boolean).join(' · ')}</div>
               <div className="t-date" style={{ margin: 0 }}>{[tip.rx.group, BASIS_LABEL[tip.rx.basis]].filter(Boolean).join(' · ')}</div>
             </div>
@@ -299,13 +329,12 @@ function History({ data, route }: { data: MedsData; route: Route }) {
 
 function EffectsTable({ areas, rows }: { areas: string[]; rows: EffectRow[] }) {
   const [open, setOpen] = useState<string | null>(null);
+  const count = (e: Effect) => rows.reduce((a, r) => a + Object.values(r.cells).filter(c => c.effect === e).length, 0);
   return (
     <section className="surface">
       <div className="surface-head">
         <h2>Effects you reported</h2>
-        <div className="legend" style={{ margin: 0 }}>
-          {(Object.keys(GLYPH) as Effect[]).map(e => <span key={e} className={`rx-fx ${e}`}><i aria-hidden>{GLYPH[e]}</i>{WORD[e]}</span>)}
-        </div>
+        <div className="legend">{(Object.keys(GLYPH) as Effect[]).filter(e => count(e) > 0).map(e => <span key={e}><Chip e={e} />{count(e)}</span>)}</div>
       </div>
       <div className="table-wrap">
         <table className="rx-fxtable">
@@ -315,13 +344,10 @@ function EffectsTable({ areas, rows }: { areas: string[]; rows: EffectRow[] }) {
               const isOpen = open === r.treatment;
               return [
                 <tr key={r.treatment} className="rx-fxrow" onClick={() => setOpen(isOpen ? null : r.treatment)}>
-                  <td><button className="rx-fxbtn" aria-expanded={isOpen}><span className="cond-caret" aria-hidden>{isOpen ? '▾' : '▸'}</span><b style={{ fontWeight: 600 }}>{r.treatment}</b></button></td>
-                  {areas.map(a => {
-                    const c = r.cells[a];
-                    return <td key={a} title={c?.note ?? undefined}>{c && <span className={`rx-fx ${c.effect}`}><i aria-hidden>{GLYPH[c.effect]}</i>{WORD[c.effect]}</span>}</td>;
-                  })}
+                  <td><button className="rx-fxbtn" aria-expanded={isOpen}><span className="cond-caret" aria-hidden>{isOpen ? '▾' : '▸'}</span><b>{r.treatment}</b></button></td>
+                  {areas.map(a => { const c = r.cells[a]; return <td key={a} title={c?.note ?? undefined}>{c && <Chip e={c.effect} />}</td>; })}
                 </tr>,
-                isOpen && <tr key={r.treatment + ':d'}><td colSpan={areas.length + 1} style={{ paddingLeft: 30, background: 'var(--surface-2)' }}><Effects list={[r]} /></td></tr>,
+                isOpen && <tr key={r.treatment + ':d'} className="rx-fxopen"><td colSpan={areas.length + 1}><Effects list={[r]} /></td></tr>,
               ];
             })}
           </tbody>

@@ -6,6 +6,7 @@ import { DAY, fmtDate, fmtNum, iso, t } from '../lib/format';
 import { medianGap, nearest, rolling, segments, toPoints, type Pt } from '../lib/series';
 import { timeTicks } from './axis';
 import { useWidth } from './useWidth';
+import { groupColor } from '../components/ui';
 
 const GL = 52, GR = 72;
 
@@ -219,7 +220,6 @@ function Tooltip({ at, lanes }: { at: { t: number; cx: number; cy: number }; lan
 }
 
 /* medication and care rows: what was being taken or done, on the same time axis */
-const CARE_COLORS = ['var(--c-sleep)', 'var(--c-body)', 'var(--c-air)', 'var(--c-move)', 'var(--c-heart)', 'var(--c-lab)', 'var(--text-3)'];
 
 /** What was being taken or done in the period, on the same time axis as the charts below. Each treatment is a pill tinted by its group, with its name on it;
  *  pills that don't overlap share a row. A filled pill is documented or measured, an outlined one is what the person said. Picking one shades its period on every chart. */
@@ -240,7 +240,7 @@ function CareRows({ spans, x, pw, from, to, today, highlight, onHighlight, handl
   // pack each group's treatments into as few rows as fit without touching, counting the room each name needs
   let rowCount = 0;
   const placed: { tr: Treatment; a: number; w: number; tx: number; row: number; color: string; point: boolean; open: boolean }[] = [];
-  groups.forEach((g, gi) => {
+  groups.forEach(g => {
     const ends: number[] = [];
     for (const tr of items.filter(q => (q.group || 'Other') === g).sort((p, q) => (p.start ?? '').localeCompare(q.start ?? ''))) {
       const point = tr.kind === 'point', a = clampX(x(t(tr.start!))), b = point ? a : clampX(x(tr.end ? t(tr.end) : today));
@@ -250,7 +250,7 @@ function CareRows({ spans, x, pw, from, to, today, highlight, onHighlight, handl
       const left = Math.min(a - (point ? 6 : 0), tx), right = Math.max(b, tx + textW);
       let r = ends.findIndex(e => e + 10 <= left);
       if (r < 0) { r = ends.length; ends.push(right); } else ends[r] = right;
-      placed.push({ tr, a, w: Math.max(point ? 0 : 6, b - a), tx, row: rowCount + r, color: CARE_COLORS[gi % CARE_COLORS.length], point, open: !point && (!tr.end || t(tr.end) >= today - 8 * DAY) });
+      placed.push({ tr, a, w: Math.max(point ? 0 : 6, b - a), tx, row: rowCount + r, color: groupColor(tr.group), point, open: !point && (!tr.end || t(tr.end) >= today - 8 * DAY) });
     }
     rowCount += ends.length;
   });
@@ -261,7 +261,7 @@ function CareRows({ spans, x, pw, from, to, today, highlight, onHighlight, handl
       <div className="care-head" style={{ padding: `0 ${GR}px 0 ${GL}px` }}>
         <h3>Treatment in this period</h3>
         <button className="chipbtn ghost" onClick={flip} aria-expanded={shown}>{shown ? 'Hide' : `Show ${items.length}`}</button>
-        {shown && <div className="legend">{groups.map((g, gi) => <span key={g}><i className="swatch" style={{ background: CARE_COLORS[gi % CARE_COLORS.length] }} />{g}</span>)}{events.length > 0 && <span><i className="care-tick" />Visits, tests and events · {events.length}</span>}</div>}
+        {shown && <div className="legend">{groups.map(g => <span key={g}><i className="swatch" style={{ background: groupColor(g === 'Other' ? null : g) }} />{g}</span>)}{events.length > 0 && <span><i className="care-tick" />Visits, tests and events · {events.length}</span>}</div>}
       </div>
       {shown && (
         <div ref={body} className="care-body" style={{ marginLeft: GL, width: pw, height: h }} onPointerMove={onPointerMove} onPointerLeave={e => { onPointerLeave(e); setTip(null); }}>

@@ -3,7 +3,7 @@ import { useApi, type Followup, type Overview } from '../lib/api';
 import { fmtDate, fmtNum, fmtShort, t } from '../lib/format';
 import { go, href, type Route } from '../lib/router';
 import { openDoc } from '../components/DocPanel';
-import { Badge, PageHead, RangeBar, Segmented } from '../components/ui';
+import { Badge, PageHead, RangeBar, Segmented, groupColor } from '../components/ui';
 import { StatTiles } from '../components/StatTile';
 
 type Iv = [number, number];
@@ -13,7 +13,6 @@ interface OutLab { id: string; label: string; unit: string; decimals: number; da
 interface Med { name: string; group: string | null; since: string; approx: boolean }
 type HomePeriod = 'week' | 'month' | 'year';
 const TILES = ['apple:RestingHeartRate', 'apple:HeartRateVariabilitySDNN', 'apple:StepCount', 'apple:BodyMass'];
-const GROUP_COLORS = ['var(--c-sleep)', 'var(--c-body)', 'var(--c-move)', 'var(--c-air)', 'var(--c-heart)', 'var(--c-lab)'];
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const span = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, '0')}m` : `${Math.round(min)}m`);
@@ -28,7 +27,6 @@ export function Home({ route, overview }: { route: Route; overview: Overview }) 
   const now = new Date(), hour = now.getHours();
   const name = overview.profile.find(p => p.detail === 'Name')?.value.split(' ')[0];
   const lastNight = sleep ? [...sleep.nights].reverse().find(n => n.asleep > 60) : undefined;
-  const groups = [...new Set((summary?.current ?? []).map(m => m.group ?? ''))];
 
   return (
     <>
@@ -66,7 +64,7 @@ export function Home({ route, overview }: { route: Route; overview: Overview }) 
             <div className="stack">
               {summary.current.map(m => (
                 <div key={m.name} className="pillrow">
-                  <i style={{ background: GROUP_COLORS[groups.indexOf(m.group ?? '') % GROUP_COLORS.length] }} />
+                  <i style={{ background: groupColor(m.group) }} title={m.group ?? undefined} />
                   <b title={m.name}>{m.name}</b>
                   <span>since {m.approx ? 'about ' : ''}{fmtShort(m.since)}{m.since.slice(0, 4) !== overview.today.slice(0, 4) ? ` ${m.since.slice(0, 4)}` : ''}</span>
                 </div>

@@ -179,7 +179,7 @@ b, strong { font-weight: 650; }
 .herofig { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .herofig span { font-size: 12.5px; color: var(--text-3); line-height: 1.3; min-height: 2.6em; display: flex; align-items: flex-end; }
 .herofig b { font-family: var(--display); font-size: 24px; font-weight: var(--num-w); letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.herofig small { font-size: 12px; color: var(--text-3); line-height: 1.3; }
+.herofig small { font-size: 12px; color: var(--text-3); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .trace .axisrow .readout b { color: var(--text); font-weight: 650; }
 .hero > .grow { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .weekbars { display: flex; align-items: flex-end; gap: 3px; flex: 1; min-height: 128px; }
@@ -250,10 +250,12 @@ b, strong { font-weight: 650; }
   --span: color-mix(in srgb, var(--text-3) 45%, transparent); --span-wash: var(--brand-wash);
   --div-lo: #2a78d6; --div-mid: var(--fill); --div-hi: #d03b3b;
   --shadow: var(--elev-pop); --sans: var(--font); --r: 20px; --r-ctl: 10px;
+  /* treatment groups: one hue each, told apart in both themes */
+  --grp-1: var(--c-sleep); --grp-2: var(--c-body); --grp-3: var(--c-air); --grp-4: var(--c-move); --grp-5: var(--c-heart); --grp-6: #2563eb; --grp-7: #c026d3; --grp-8: var(--text-3);
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
 }
-:root[data-theme="dark"] { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; }
-@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; } }
+:root[data-theme="dark"] { --grp-6: #5b9dff; --grp-7: #e879f9; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --grp-6: #5b9dff; --grp-7: #e879f9; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; } }
 
 /* ── sections ── */
 .surface-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 14px; }
