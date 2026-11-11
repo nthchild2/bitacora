@@ -10,6 +10,10 @@ import { Records } from './screens/Records';
 import { Summary } from './screens/Summary';
 import { Timeline } from './screens/Timeline';
 import { Medications } from './screens/Medications';
+import { Sleep } from './screens/Sleep';
+import { Heart } from './screens/Heart';
+import { Insights } from './screens/Insights';
+import { Visit } from './screens/Visit';
 import { DocPanel } from './components/DocPanel';
 
 const I = {
@@ -36,12 +40,12 @@ const NAV: { path: string; label: string; icon: keyof typeof I; ready: boolean }
   { path: '/labs', label: 'Labs', icon: 'labs', ready: true },
   { path: '/timeline', label: 'Timeline', icon: 'timeline', ready: true },
   { path: '/medications', label: 'Medications', icon: 'meds', ready: true },
-  { path: '/sleep', label: 'Sleep', icon: 'sleep', ready: false },
-  { path: '/heart', label: 'Heart', icon: 'heart', ready: false },
-  { path: '/insights', label: 'Insights', icon: 'insights', ready: false },
+  { path: '/sleep', label: 'Sleep', icon: 'sleep', ready: true },
+  { path: '/heart', label: 'Heart', icon: 'heart', ready: true },
+  { path: '/insights', label: 'Insights', icon: 'insights', ready: true },
   { path: '/imaging', label: 'Imaging', icon: 'imaging', ready: true },
   { path: '/records', label: 'Documents', icon: 'records', ready: true },
-  { path: '/visit', label: 'Visit prep', icon: 'visit', ready: false },
+  { path: '/visit', label: 'Visit prep', icon: 'visit', ready: true },
 ];
 
 function useTheme(): [string, () => void] {
@@ -64,7 +68,7 @@ export function App() {
         <div className="brand"><span className="brand-mark">B</span>Bitácora</div>
         <nav className="nav" aria-label="Sections">
           {NAV.filter(n => n.ready).map(n => <a key={n.path} href={href(n.path)} aria-current={route.path === n.path ? 'page' : undefined}><Icon k={n.icon} />{n.label}</a>)}
-          <div className="nav-label">Coming next</div>
+          {NAV.some(n => !n.ready) && <div className="nav-label">Coming next</div>}
           {NAV.filter(n => !n.ready).map(n => <span key={n.path} className="nav-a soon" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', color: 'var(--muted)', fontSize: 14 }}><Icon k={n.icon} />{n.label}</span>)}
         </nav>
         <div className="side-foot">
@@ -81,8 +85,12 @@ export function App() {
         {overview && route.path === '/timeline' && <Timeline />}
         {overview && route.path === '/summary' && <Summary />}
         {overview && route.path === '/medications' && <Medications route={route} />}
+        {overview && route.path === '/sleep' && <Sleep route={route} overview={overview} />}
+        {overview && route.path === '/heart' && <Heart overview={overview} />}
+        {overview && route.path === '/insights' && <Insights route={route} />}
+        {overview && route.path === '/visit' && <Visit route={route} />}
         {overview && route.path === '/records' && <Records route={route} overview={overview} />}
-        {overview && !['/today', '/summary', '/compare', '/labs', '/imaging', '/timeline', '/medications', '/records'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
+        {overview && !['/today', '/summary', '/compare', '/labs', '/imaging', '/timeline', '/medications', '/sleep', '/heart', '/insights', '/visit', '/records'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
       </main>
       <DocPanel />
     </div>

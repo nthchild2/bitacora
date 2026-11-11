@@ -79,7 +79,7 @@ export function Today({ overview }: { overview: Overview }) {
   );
 }
 
-function Tile({ s, today }: { s: Series; today: string }) {
+export function Tile({ s, today }: { s: Series; today: string }) {
   const pts = s.rows?.length ? toPoints(s) : [];
   if (!s.label) return <div className="card tile" style={{ minHeight: 118 }} />;
   const isPts = s.kind === 'points';

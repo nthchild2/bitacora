@@ -1,0 +1,152 @@
+// Sleep: every night's sleep and mask time on one clock, one night in detail, and what the two devices say together.
+// A night runs from noon to noon and is dated by the day it starts. Times in the vault are local wall-clock strings.
+import type { Vault } from './vault.ts';
+import { cached } from './memo.ts';
+
+type Row = Record<string, any>;
+type Iv = [number, number];
+const all = (db: Vault['db'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
+const ms = (s: string) => Date.parse(s.slice(0, 19).replace(' ', 'T') + 'Z');
+const nightOf = (s: string) => new Date(ms(s) - 12 * 3600e3).toISOString().slice(0, 10);
+const noon = (night: string) => Date.parse(night + 'T12:00:00Z');
+const minute = (s: string, night: string) => (ms(s) - noon(night)) / 60e3;
+const clip = (x: number) => Math.round(Math.min(1440, Math.max(0, x)) * 10) / 10;
+const overlap = (a: Iv[], b: Iv[]) => { let o = 0; for (const [s, e] of a) for (const [s2, e2] of b) o += Math.max(0, Math.min(e, e2) - Math.max(s, s2)); return o; };
+const total = (a: Iv[]) => a.reduce((x, [s, e]) => x + e - s, 0);
+const pctl = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))];
+const EVENTS = ['Central Apnea', 'Obstructive Apnea', 'Hypopnea', 'Apnea'];
+const STAGES: [string, string][] = [['Awake', 'Awake'], ['AsleepREM', 'REM'], ['AsleepCore', 'Core'], ['AsleepDeep', 'Deep'], ['AsleepUnspecified', 'Asleep, stage not recorded']];
+
+interface Night { stages: [number, number, string][]; asleep: Iv[]; mask: Iv[]; events: [number, string, number][] }
+
+/** Per night: sleep stages from the source that recorded the most sleep, mask sessions and breathing events. */
+function nights(v: Vault): Map<string, Night> {
+  return cached(v, 'sleep:nights', () => {
+    const out = new Map<string, Night>();
+    const get = (d: string) => out.get(d) ?? out.set(d, { stages: [], asleep: [], mask: [], events: [] }).get(d)!;
+    if (v.has('records')) {
+      const bySource = new Map<string, Map<string, [number, number, string][]>>();
+      for (const r of all(v.db, "SELECT source, replace(value_text,'SleepAnalysis','') AS stage, start, end FROM records WHERE type='SleepAnalysis' AND end_utc > start_utc AND value_text <> 'SleepAnalysisInBed'")) {
+        const d = nightOf(r.start), src = bySource.get(d) ?? bySource.set(d, new Map()).get(d)!;
+        (src.get(r.source) ?? src.set(r.source, []).get(r.source)!).push([clip(minute(r.start, d)), clip(minute(r.end, d)), r.stage]);
+      }
+      for (const [d, src] of bySource) {
+        let best: [number, number, string][] = [], bestMin = 0;
+        for (const segs of src.values()) { const m = segs.filter(s => s[2].startsWith('Asleep')).reduce((a, s) => a + s[1] - s[0], 0); if (m > bestMin) { bestMin = m; best = segs; } }
+        if (bestMin < 60) continue;
+        best.sort((a, b) => a[0] - b[0]);
+        const asleep: Iv[] = [];
+        for (const [s, e, st] of best) if (st.startsWith('Asleep')) { const last = asleep[asleep.length - 1]; if (last && s - last[1] <= 2) last[1] = Math.max(last[1], e); else asleep.push([s, e]); }
+        const n = get(d); n.stages = best; n.asleep = asleep;
+      }
+    }
+    if (v.has('cpap_sessions')) {
+      for (const r of all(v.db, "SELECT start, duration_s FROM cpap_sessions WHERE kind='PLD' AND duration_s > 0 ORDER BY start")) {
+        const d = nightOf(r.start), s = minute(r.start, d);
+        get(d).mask.push([clip(s), clip(s + r.duration_s / 60)]);
+      }
+    }
+    if (v.has('cpap_events')) {
+      for (const r of all(v.db, `SELECT time, type, duration_s FROM cpap_events WHERE type IN (${EVENTS.map(() => '?').join(',')}) ORDER BY time`, ...EVENTS)) {
+        const d = nightOf(r.time);
+        get(d).events.push([clip(minute(r.time, d)), r.type, Math.round(r.duration_s ?? 0)]);
+      }
+    }
+    return out;
+  });
+}
+
+function settings(v: Vault) {
+  if (!v.has('cpap_str')) return { current: [], changes: [] };
+  const SIG: [string, string, string | null, ((x: number) => string)?][] = [
+    ['Mode', 'Mode', null, x => ({ 0: 'Fixed pressure', 1: 'Automatic pressure', 2: 'Automatic pressure (for Her)' } as Record<number, string>)[x] ?? String(x)],
+    ['S.AS.MinPress', 'Lowest pressure', 'cmH₂O'], ['S.AS.MaxPress', 'Highest pressure', 'cmH₂O'], ['S.EPR.Level', 'Pressure relief on breathing out', 'cmH₂O'],
+    ['S.RampTime', 'Ramp time', 'min'], ['S.HumLevel', 'Humidity level', null], ['S.Temp', 'Tube temperature', '°C'],
+  ];
+  const current: Row[] = [], changes: Row[] = [];
+  for (const [sig, label, unit, fmt] of SIG) {
+    const rows = all(v.db, "SELECT s.date, s.value FROM cpap_str s JOIN cpap_str d ON d.date=s.date AND d.signal='Duration' AND d.idx=0 AND d.value>0 WHERE s.signal=? AND s.idx=0 AND s.value >= 0 ORDER BY s.date", sig);
+    if (!rows.length) continue;
+    const show = (x: number) => (fmt ? fmt(Math.round(x)) : String(Math.round(x * 10) / 10));
+    current.push({ label, value: show(rows[rows.length - 1].value), unit });
+    for (let i = 1; i < rows.length; i++) if (Math.abs(rows[i].value - rows[i - 1].value) > 0.05) changes.push({ date: rows[i].date, label, from: show(rows[i - 1].value), to: show(rows[i].value), unit });
+  }
+  changes.sort((a, b) => b.date.localeCompare(a.date));
+  return { current, changes };
+}
+
+export function sleep(v: Vault) {
+  return cached(v, 'sleep', () => {
+    const ns = nights(v);
+    const days = [...ns.keys()].sort();
+    const list = days.map(d => {
+      const n = ns.get(d)!;
+      const st = (k: string) => { const m = n.stages.filter(s => s[2] === k).reduce((a, s) => a + s[1] - s[0], 0); return n.stages.length ? Math.round(m) : null; };
+      const ev = (k: string) => n.events.filter(e => e[1] === k).length;
+      return {
+        d, a: n.asleep, m: n.mask, asleep: Math.round(total(n.asleep)), mask: Math.round(total(n.mask)), covered: Math.round(overlap(n.asleep, n.mask)),
+        deep: st('AsleepDeep'), core: st('AsleepCore'), rem: st('AsleepREM'), awake: st('Awake'),
+        ev: n.mask.length ? [ev('Central Apnea'), ev('Obstructive Apnea'), ev('Hypopnea'), ev('Apnea')] : null,
+      };
+    });
+
+    // breathing events per hour on the mask, split by the sleep stage recorded at that minute
+    const acc = new Map<string, { hours: number; ev: Record<string, number> }>();
+    const slot = (k: string) => acc.get(k) ?? acc.set(k, { hours: 0, ev: {} }).get(k)!;
+    let both = 0;
+    for (const n of ns.values()) {
+      if (!n.mask.length || !n.stages.length) continue;
+      both++;
+      let staged = 0;
+      for (const [s, e, st] of n.stages) { const o = overlap([[s, e]], n.mask); slot(st).hours += o / 60; staged += o; }
+      slot('none').hours += Math.max(0, total(n.mask) - staged) / 60;
+      for (const [t, type] of n.events) { const seg = n.stages.find(x => t >= x[0] && t < x[1]); const k = slot(seg ? seg[2] : 'none'); k.ev[type] = (k.ev[type] ?? 0) + 1; }
+    }
+    const byStage = { nights: both, rows: [...STAGES, ['none', 'No sleep recorded by the watch'] as [string, string]].filter(([k]) => (acc.get(k)?.hours ?? 0) > 0.5).map(([k, label]) => {
+      const a = acc.get(k)!;
+      return { stage: label, hours: Math.round(a.hours), central: (a.ev['Central Apnea'] ?? 0) / a.hours, obstructive: (a.ev['Obstructive Apnea'] ?? 0) / a.hours, hypopnea: (a.ev['Hypopnea'] ?? 0) / a.hours, events: EVENTS.reduce((x, e) => x + (a.ev[e] ?? 0), 0) };
+    }) };
+
+    // blood oxygen readings, split by whether the watch had the person asleep at that minute
+    const months = new Map<string, { asleep: number[]; awake: number[] }>();
+    const hist = new Map<number, [number, number]>();
+    let n = 0, first: string | null = null, last: string | null = null;
+    if (v.has('records')) {
+      for (const r of all(v.db, "SELECT start, value FROM records WHERE type='OxygenSaturation' AND value IS NOT NULL ORDER BY start")) {
+        const d = nightOf(r.start), t = minute(r.start, d), val = r.value <= 1 ? r.value * 100 : r.value;
+        const asleep = !!ns.get(d)?.asleep.some(([s, e]) => t >= s && t <= e);
+        const m = months.get(r.start.slice(0, 7)) ?? months.set(r.start.slice(0, 7), { asleep: [], awake: [] }).get(r.start.slice(0, 7))!;
+        (asleep ? m.asleep : m.awake).push(val);
+        const h = hist.get(Math.round(val)) ?? hist.set(Math.round(val), [0, 0]).get(Math.round(val))!; h[asleep ? 0 : 1]++;
+        n++; first ??= r.start.slice(0, 10); last = r.start.slice(0, 10);
+      }
+    }
+    const stat = (a: number[]) => { if (a.length < 5) return null; const s = [...a].sort((x, y) => x - y); return { p10: pctl(s, 0.1), p50: pctl(s, 0.5), p90: pctl(s, 0.9), n: s.length }; };
+    const spo2 = { n, first, last, months: [...months].sort((a, b) => a[0].localeCompare(b[0])).map(([month, m]) => ({ month, asleep: stat(m.asleep), awake: stat(m.awake) })),
+      hist: [...hist].sort((a, b) => a[0] - b[0]).map(([value, [asleep, awake]]) => ({ value, asleep, awake })) };
+
+    return { nights: list, byStage, spo2, settings: settings(v) };
+  });
+}
+
+/** One night, minute by minute: stages, heart rate, blood oxygen, and the machine's pressure, leak and events. */
+export function sleepNight(v: Vault, d: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { missing: true };
+  const n = nights(v).get(d);
+  const from = `${d} 12:00:00`, to = `${new Date(noon(d) + 864e5).toISOString().slice(0, 10)} 12:00:00`;
+  const perMinute = (type: string, scale = 1) => {
+    const acc = new Map<number, [number, number]>();
+    for (const r of all(v.db, 'SELECT start, value FROM records WHERE type=? AND start >= ? AND start < ? AND value IS NOT NULL', type, from, to)) {
+      const k = Math.floor(minute(r.start, d)), a = acc.get(k) ?? acc.set(k, [0, 0]).get(k)!; a[0] += r.value * scale; a[1]++;
+    }
+    return [...acc].sort((a, b) => a[0] - b[0]).map(([k, [s, c]]) => [k, Math.round((s / c) * 10) / 10]);
+  };
+  const machine = !v.has('cpap_pld') ? [] : all(v.db, `SELECT substr(p.time,1,16) AS m, avg(p.MaskPress) AS press, avg(p.Leak) AS leak, avg(p.RespRate) AS rr
+      FROM cpap_pld p JOIN cpap_sessions s ON s.id=p.session_id WHERE s.kind='PLD' AND s.start >= ? AND s.start < ? GROUP BY 1 ORDER BY 1`, from, to)
+    .map(r => [Math.floor(minute(r.m + ':00', d)), r.press == null ? null : Math.round(r.press * 100) / 100, r.leak == null ? null : Math.round(r.leak * 60 * 10) / 10, r.rr == null ? null : Math.round(r.rr * 10) / 10]);
+  const spo2Scale = (all(v.db, "SELECT max(value) AS m FROM records WHERE type='OxygenSaturation'")[0]?.m ?? 100) <= 1 ? 100 : 1;
+  return {
+    d, stages: n?.stages ?? [], mask: n?.mask ?? [], events: n?.events ?? [],
+    hr: v.has('records') ? perMinute('HeartRate') : [], spo2: v.has('records') ? perMinute('OxygenSaturation', spo2Scale) : [], machine,
+  };
+}

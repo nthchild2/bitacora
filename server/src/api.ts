@@ -2,6 +2,10 @@
 import type { Vault } from './vault.ts';
 import { profile, summary } from './profile.ts';
 import { medications } from './medications.ts';
+import { sleep, sleepNight } from './sleep.ts';
+import { heart, ecg } from './heart.ts';
+import { insights } from './insights.ts';
+import { visit } from './visit.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
@@ -66,6 +70,12 @@ export const routes: Record<string, Handler> = {
   '/api/profile': v => profile(v),
   '/api/summary': v => summary(v),
   '/api/medications': v => medications(v),
+  '/api/sleep': v => sleep(v),
+  '/api/sleep/night': (v, q) => sleepNight(v, q.get('d') ?? ''),
+  '/api/heart': v => heart(v),
+  '/api/ecg': (v, q) => ecg(v, Number(q.get('id'))),
+  '/api/insights': v => insights(v),
+  '/api/visit': v => visit(v),
 
   '/api/sources': v => {
     if (!v.has('sources')) return [];

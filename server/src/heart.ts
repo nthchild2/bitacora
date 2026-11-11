@@ -1,0 +1,60 @@
+// Heart: heart rate by hour and month, blood pressure readings, ECG recordings and workouts.
+import { inflateSync } from 'node:zlib';
+import type { Vault } from './vault.ts';
+import { cached } from './memo.ts';
+
+type Row = Record<string, any>;
+const all = (db: Vault['db'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
+
+function samples(blob: Uint8Array): Float32Array {
+  const raw = inflateSync(blob);
+  return new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 4));
+}
+
+/** Heart rate from a one-lead tracing: beats are the sharp peaks left after removing slow drift; the rate is the median gap between them. */
+function rateOf(x: Float32Array, hz: number): number | null {
+  if (x.length < hz * 5) return null;
+  const w = Math.round(hz * 0.2), y = new Float32Array(x.length);
+  let sum = 0;
+  for (let i = 0; i < x.length; i++) { sum += x[i]; if (i >= w) sum -= x[i - w]; y[i] = x[i] - sum / Math.min(i + 1, w); }
+  const sorted = Float32Array.from(y).sort(), thr = 0.5 * sorted[Math.floor(sorted.length * 0.995)];
+  if (!(thr > 0)) return null;
+  const peaks: number[] = [], refractory = Math.round(hz * 0.25);
+  for (let i = 1; i < y.length - 1; i++) {
+    if (y[i] > thr && y[i] >= y[i - 1] && y[i] >= y[i + 1]) {
+      if (peaks.length && i - peaks[peaks.length - 1] < refractory) { if (y[i] > y[peaks[peaks.length - 1]]) peaks[peaks.length - 1] = i; } else peaks.push(i);
+    }
+  }
+  if (peaks.length < 4) return null;
+  const gaps = peaks.slice(1).map((p, i) => p - peaks[i]).sort((a, b) => a - b), bpm = (60 * hz) / gaps[gaps.length >> 1];
+  return bpm >= 30 && bpm <= 220 ? Math.round(bpm) : null;
+}
+
+export function heart(v: Vault) {
+  return cached(v, 'heart', () => {
+    const byMonth = new Map<string, (number | null)[]>();
+    if (v.has('records')) {
+      for (const r of all(v.db, "SELECT substr(start,1,7) AS m, CAST(substr(start,12,2) AS INTEGER) AS h, avg(value) AS bpm, count(*) AS n FROM records WHERE type='HeartRate' AND value IS NOT NULL GROUP BY 1, 2")) {
+        const row = byMonth.get(r.m) ?? byMonth.set(r.m, Array(24).fill(null)).get(r.m)!;
+        if (r.n >= 5) row[r.h] = Math.round(r.bpm * 10) / 10;
+      }
+    }
+    const hourly = [...byMonth].sort((a, b) => a[0].localeCompare(b[0])).map(([month, hours]) => ({ month, hours }));
+    const ecgs = !v.has('ecg') ? [] : all(v.db, 'SELECT id, recorded, classification, sample_rate_hz, samples FROM ecg ORDER BY recorded').map(r => {
+      let bpm: number | null = null;
+      try { bpm = rateOf(samples(r.samples), r.sample_rate_hz || 512); } catch { /* unreadable tracing */ }
+      return { id: r.id, date: (r.recorded ?? '').slice(0, 19), classification: r.classification, bpm };
+    });
+    const bp = !v.has('blood_pressure') ? [] : all(v.db, 'SELECT start, systolic, diastolic FROM blood_pressure WHERE systolic IS NOT NULL AND diastolic IS NOT NULL GROUP BY start ORDER BY start').map(r => [r.start, r.systolic, r.diastolic]);
+    const workouts = !v.has('workouts') ? [] : all(v.db, `SELECT substr(w.start,1,7) AS month, w.activity, count(*) AS n, round(sum(w.duration_min)) AS minutes,
+        round(avg((SELECT s.average FROM workout_stats s WHERE s.workout_id=w.id AND s.type='HeartRate'))) AS bpm FROM workouts w GROUP BY 1, 2 ORDER BY 1`);
+    return { hourly, ecgs, bp, workouts };
+  });
+}
+
+export function ecg(v: Vault, id: number) {
+  const r = v.has('ecg') ? all(v.db, 'SELECT id, recorded, classification, symptoms, device, sample_rate_hz, lead, unit, samples FROM ecg WHERE id=?', id)[0] : undefined;
+  if (!r) return { missing: true };
+  const x = samples(r.samples), hz = r.sample_rate_hz || 512;
+  return { id: r.id, date: (r.recorded ?? '').slice(0, 19), classification: r.classification, symptoms: r.symptoms || null, device: r.device, lead: r.lead, unit: r.unit, hz, bpm: rateOf(x, hz), samples: Array.from(x, s => Math.round(s)) };
+}
