@@ -8,6 +8,7 @@ import { timeTicks } from '../charts/axis';
 import { useWidth } from '../charts/useWidth';
 import { PERIODS, StatTiles } from '../components/StatTile';
 import { Badge, PageHead, Segmented, TraceChart } from '../components/ui';
+import { Beats } from './Beats';
 
 interface Ecg { id: number; date: string; classification: string | null; bpm: number | null }
 interface EcgDetail extends Ecg { symptoms: string | null; device: string | null; lead: string | null; unit: string | null; hz: number; samples: number[]; missing?: boolean }
@@ -77,6 +78,7 @@ export function Heart({ route, overview }: { route: Route; overview: Overview })
       {data.hourly.length > 0 && <section className="surface"><HourGrid rows={data.hourly} /></section>}
       {data.bp.length > 0 && <section className="surface"><BloodPressure bp={data.bp} /></section>}
       {data.ecgs.length > 0 && <Ecgs ecgs={data.ecgs} />}
+      <Beats />
       {data.workouts.length > 0 && <section className="surface"><Workouts rows={data.workouts} /></section>}
     </div>
   );

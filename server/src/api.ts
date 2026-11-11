@@ -3,11 +3,12 @@ import type { Vault } from './vault.ts';
 import { profile, summary } from './profile.ts';
 import { medications } from './medications.ts';
 import { sleep, sleepNight } from './sleep.ts';
-import { heart, ecg } from './heart.ts';
+import { heart, ecg, beats } from './heart.ts';
 import { insights } from './insights.ts';
 import { visit } from './visit.ts';
 import { dataTables, dataRows } from './data.ts';
 import { workouts, workout } from './workouts.ts';
+import { breathNight, breathWindow } from './breath.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
@@ -74,8 +75,11 @@ export const routes: Record<string, Handler> = {
   '/api/medications': v => medications(v),
   '/api/sleep': v => sleep(v),
   '/api/sleep/night': (v, q) => sleepNight(v, q.get('d') ?? ''),
+  '/api/sleep/breath': (v, q) => breathNight(v, q.get('d') ?? ''),
+  '/api/sleep/breath/window': (v, q) => breathWindow(v, q.get('d') ?? '', Number(q.get('t')), Number(q.get('len'))),
   '/api/heart': v => heart(v),
   '/api/ecg': (v, q) => ecg(v, Number(q.get('id'))),
+  '/api/heart/beats': (v, q) => beats(v, q.get('d') ?? ''),
   '/api/insights': v => insights(v),
   '/api/visit': v => visit(v),
   '/api/workouts': v => workouts(v),

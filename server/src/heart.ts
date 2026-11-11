@@ -58,3 +58,32 @@ export function ecg(v: Vault, id: number) {
   const x = samples(r.samples), hz = r.sample_rate_hz || 512;
   return { id: r.id, date: (r.recorded ?? '').slice(0, 19), classification: r.classification, symptoms: r.symptoms || null, device: r.device, lead: r.lead, unit: r.unit, hz, bpm: rateOf(x, hz), samples: Array.from(x, s => Math.round(s)) };
 }
+
+/** "1:32:00.14 a.m." -> seconds since midnight. Apple writes each beat as a clock time in the language of the phone. */
+function clockSeconds(s: string): number | null {
+  const m = /(\d{1,2}):(\d{2}):(\d{2}(?:\.\d+)?)\s*([ap])?/i.exec(s.replace(/[\u202f\u00a0]/g, ' '));
+  if (!m) return null;
+  const h = m[4] ? (Number(m[1]) % 12) + (m[4].toLowerCase() === 'p' ? 12 : 0) : Number(m[1]);
+  return h * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+/** The heartbeats behind each heart-rate-variability reading of one day: when each beat fell and the rate at that beat. */
+export function beats(v: Vault, d: string) {
+  if (!v.has('hrv_beats') || !v.has('records')) return { missing: true };
+  const days = cached(v, 'beats:days', () => all(v.db, 'SELECT DISTINCT substr(r.start,1,10) AS day FROM records r WHERE r.id IN (SELECT DISTINCT record_id FROM hrv_beats) ORDER BY 1').map(r => r.day as string));
+  if (!days.length) return { missing: true };
+  const i = days.includes(d) ? days.indexOf(d) : days.length - 1, day = days[i];
+  const items = all(v.db, "SELECT id, start, value, unit FROM records WHERE type='HeartRateVariabilitySDNN' AND start >= ? AND start <= ? AND id IN (SELECT record_id FROM hrv_beats) ORDER BY start", day + ' 00:00:00', day + ' 23:59:59').map(r => {
+    const raw = all(v.db, 'SELECT time, bpm FROM hrv_beats WHERE record_id=? ORDER BY rowid', r.id);
+    let first: number | null = null;
+    const list: [number, number][] = [];
+    for (const b of raw) {
+      const s = clockSeconds(b.time);
+      if (s == null || b.bpm == null) continue;
+      if (first == null) first = s;
+      list.push([Math.round(((s - first + 86400) % 86400) * 100) / 100, b.bpm]);   // a reading that runs past midnight keeps counting up
+    }
+    return { id: r.id, start: r.start, sdnn: r.value, unit: r.unit, beats: list };
+  });
+  return { day, prev: days[i - 1] ?? null, next: days[i + 1] ?? null, first: days[0], last: days[days.length - 1], days: days.length, items };
+}

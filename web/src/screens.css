@@ -490,3 +490,18 @@ a.labgrid:hover .labname b { text-decoration: underline; text-underline-offset: 
 @media (max-width: 980px) { .wk-cols { grid-template-columns: 1fr; } .wk-list { position: static; max-height: 320px; } }
 .wk-filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .wk-morebtn { margin: 12px 10px 4px; }
+
+/* ── breathing: a night's airflow at a glance, and a stretch of it sample by sample ── */
+.br { --br-flow: color-mix(in srgb, var(--c-air) 78%, var(--text)); --br-press: color-mix(in srgb, var(--c-body) 80%, var(--text)); display: flex; flex-direction: column; gap: 8px; }
+.br-night { cursor: pointer; touch-action: none; }
+.br-env { fill: var(--br-flow); opacity: 0.55; }
+.br-window { fill: var(--brand-wash); stroke: var(--brand); stroke-width: 1.5; pointer-events: none; }
+.br-bar { padding: 6px 0 10px; }
+.br-bar .pager b { color: var(--text); font-weight: 650; }
+.br-flag { font-size: 11.5px; font-weight: 650; fill: var(--text-2); }
+
+/* ── heartbeats: the readings of a day, and one of them beat by beat ── */
+.bt-readings { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+.bt-readings .chipbtn span { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.bt-readings .chipbtn[aria-pressed="true"] span { color: inherit; }
+.bt-readings + .wk-figs { margin-bottom: 18px; }

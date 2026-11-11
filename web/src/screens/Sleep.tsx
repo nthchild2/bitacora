@@ -8,6 +8,7 @@ import { timeTicks } from '../charts/axis';
 import { useWidth } from '../charts/useWidth';
 import { StatTiles } from '../components/StatTile';
 import { Badge, PageHead, Segmented } from '../components/ui';
+import { Breathing } from './Breathing';
 
 type Iv = [number, number];
 interface Night { d: string; a: Iv[]; m: Iv[]; asleep: number; mask: number; covered: number; deep: number | null; core: number | null; rem: number | null; awake: number | null; ev: [number, number, number, number] | null }
@@ -130,6 +131,7 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
       </section>
 
       {picked && <OneNight d={picked} all={data.nights} onPick={d => set({ n: d })} />}
+      {picked && <Breathing key={picked} d={picked} />}
 
       <div className="grid g2">
         <section className="surface"><div className="surface-head"><h2>Stages by month</h2><Legend items={['AsleepDeep', 'AsleepCore', 'AsleepREM', 'Awake'].map(k => [STAGE[k].label, STAGE[k].color])} /></div><StagesByMonth nights={data.nights} /></section>

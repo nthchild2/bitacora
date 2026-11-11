@@ -49,7 +49,8 @@ function nights(v: Vault): Map<string, Night> {
     if (v.has('cpap_events')) {
       for (const r of all(v.db, `SELECT time, type, duration_s FROM cpap_events WHERE type IN (${EVENTS.map(() => '?').join(',')}) ORDER BY time`, ...EVENTS)) {
         const d = nightOf(r.time);
-        get(d).events.push([clip(minute(r.time, d)), r.type, Math.round(r.duration_s ?? 0)]);
+        // the machine stamps an event when it ends, so it began its own length earlier
+        get(d).events.push([clip(minute(r.time, d) - (r.duration_s ?? 0) / 60), r.type, Math.round(r.duration_s ?? 0)]);
       }
     }
     return out;
