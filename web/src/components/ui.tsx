@@ -27,6 +27,8 @@ const PATHS = {
   visit: <><rect x="4" y="4" width="16" height="17" rx="3" /><path d="M8 2v4M16 2v4M4 10h16" /></>,
   chevron: <path d="M9 6l6 6-6 6" />,
   table: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M3 10h18M3 15h18M10 4v16" /></>,
+  chat: <path d="M4 5h16v11H9l-5 4z" />,
+  rings: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /></>,
 };
 export type IconName = keyof typeof PATHS;
 export const Icon = ({ name }: { name: IconName }) => <svg className="ico" viewBox="0 0 24 24" aria-hidden>{PATHS[name]}</svg>;

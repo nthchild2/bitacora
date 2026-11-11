@@ -9,6 +9,8 @@ import { visit } from './visit.ts';
 import { dataTables, dataRows } from './data.ts';
 import { workouts, workout } from './workouts.ts';
 import { breathNight, breathWindow } from './breath.ts';
+import { activity } from './activity.ts';
+import { chats, chat } from './messages.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
@@ -84,6 +86,9 @@ export const routes: Record<string, Handler> = {
   '/api/visit': v => visit(v),
   '/api/workouts': v => workouts(v),
   '/api/workout': (v, q) => workout(v, q.get('id') ?? ''),
+  '/api/activity': v => activity(v),
+  '/api/messages': v => chats(v),
+  '/api/messages/chat': (v, q) => chat(v, q.get('c') ?? ''),
   '/api/data': v => dataTables(v),
   '/api/data/rows': (v, q) => dataRows(v, q),
 
