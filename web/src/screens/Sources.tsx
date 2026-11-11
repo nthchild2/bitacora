@@ -22,8 +22,8 @@ export function Sources() {
   const sorted = [...data].sort((a, b) => (KIND_ORDER.indexOf(a.kind) + 1 || 99) - (KIND_ORDER.indexOf(b.kind) + 1 || 99) || (a.first ?? '').localeCompare(b.first ?? ''));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <section className="card"><Coverage sources={sorted.filter(s => s.first)} /></section>
-      <section className="card" style={{ padding: '4px 18px' }}>
+      <section className="surface"><Coverage sources={sorted.filter(s => s.first)} /></section>
+      <section className="surface" style={{ padding: '4px 18px' }}>
         {sorted.map(s => <SourceRow key={s.id} s={s} />)}
       </section>
     </div>
@@ -66,7 +66,7 @@ function Coverage({ sources }: { sources: Source[] }) {
   const x = scaleUtc().domain([a - 30 * 864e5, b + 30 * 864e5]).range([0, pw]);
   return (
     <div ref={ref}>
-      <div className="card-head"><h2>Coverage</h2></div>
+      <div className="surface-head"><h2>Coverage</h2></div>
       {w > 0 && (
         <svg className="chart-svg" width={w} height={sources.length * rh + 22} role="img" aria-label="When each data source has data">
           {sources.map((s, i) => {

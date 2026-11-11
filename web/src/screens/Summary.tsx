@@ -5,6 +5,7 @@ import { href } from '../lib/router';
 import { DocLink, openDoc } from '../components/DocPanel';
 import { BasisLegend, BasisMark } from '../components/Basis';
 import { fmtSince, initials, period, plural, type Basis, type Clinician, type Condition, type ProfileData, type SummaryData } from '../lib/profile';
+import { PageHead } from '../components/ui';
 
 const STATES: [Condition['state'], string][] = [['active', 'Active'], ['watch', 'Being looked into'], ['past', 'Past']];
 
@@ -12,7 +13,7 @@ export function Summary() {
   const { data: prof } = useApi<ProfileData>('/api/profile');
   const { data: sum } = useApi<SummaryData>('/api/summary');
   const [showOthers, setShowOthers] = useState(false);
-  if (!prof || !sum) return <div className="page"><h1>Summary</h1><p className="muted">Loading…</p></div>;
+  if (!prof || !sum) return <><PageHead title="Profile" /><p className="muted">Loading…</p></>;
   const get = (k: string) => prof.facts.find(f => f.key === k);
   const name = get('name')?.value;
   const line = [get('age') && `${get('age')!.value} years old`, get('sex')?.value, get('location')?.value, get('altitude_m')?.value].filter(Boolean).join(' · ');
@@ -23,18 +24,13 @@ export function Summary() {
 
   return (
     <div className="page">
-      <section className="card summary-head">
-        <div className="avatar lg" aria-hidden>{name ? initials(name) : '?'}</div>
-        <div style={{ minWidth: 0 }}>
-          <h1 style={{ fontSize: 24 }}>{name ?? 'Summary'}</h1>
-          <div style={{ color: 'var(--ink-2)', marginTop: 2 }}>{line}</div>
-        </div>
+      <PageHead title={name ?? 'Profile'} sub={line}>
         <BasisLegend used={used} />
-      </section>
+      </PageHead>
 
       <div className="grid summary-grid">
-        <section className="card">
-          <div className="card-head"><h2>Conditions</h2><span className="small muted">{sum.conditions.filter(c => c.state === 'active').length} active</span></div>
+        <section className="surface">
+          <div className="surface-head"><h2>Conditions</h2><span className="small muted">{sum.conditions.filter(c => c.state === 'active').length} active</span></div>
           {STATES.map(([st, label]) => {
             const cs = sum.conditions.filter(c => c.state === st);
             if (!cs.length) return null;
@@ -49,8 +45,8 @@ export function Summary() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
           {sum.current.length > 0 && (
-            <section className="card">
-              <div className="card-head"><h2>Current treatment</h2></div>
+            <section className="surface">
+              <div className="surface-head"><h2>Current treatment</h2></div>
               {sum.current.map(m => (
                 <div key={m.name} className="kv-row">
                   <span style={{ minWidth: 0 }}><b style={{ fontWeight: 600 }}>{m.name}</b>{m.group && <span className="small muted"> · {m.group}</span>}</span>
@@ -60,8 +56,8 @@ export function Summary() {
             </section>
           )}
 
-          <section className="card">
-            <div className="card-head"><h2>Basics</h2></div>
+          <section className="surface">
+            <div className="surface-head"><h2>Basics</h2></div>
             {basics.map(f => (
               <div key={f.key} className="kv-row">
                 <span className="muted">{f.label}</span>
@@ -77,8 +73,8 @@ export function Summary() {
           </section>
 
           {prof.surgeries.length > 0 && (
-            <section className="card">
-              <div className="card-head"><h2>Surgeries and procedures</h2></div>
+            <section className="surface">
+              <div className="surface-head"><h2>Surgeries and procedures</h2></div>
               {prof.surgeries.map(x => (
                 <div key={x.name} className="kv-row" style={{ alignItems: 'baseline' }}>
                   <span style={{ minWidth: 0 }}>
@@ -92,12 +88,12 @@ export function Summary() {
           )}
 
           {prof.careTeam.length > 0 && (
-            <section className="card">
-              <div className="card-head"><h2>Care team</h2></div>
+            <section className="surface">
+              <div className="surface-head"><h2>Care team</h2></div>
               {prof.careTeam.map(c => <ClinicianRow key={c.name} c={c} />)}
               {prof.otherClinicians.length > 0 && (
                 <>
-                  <button className="btn ghost" style={{ marginTop: 6, padding: '4px 0' }} onClick={() => setShowOthers(s => !s)} aria-expanded={showOthers}>{showOthers ? '▾' : '▸'} Other clinicians ({prof.otherClinicians.length})</button>
+                  <button className="chipbtn ghost" style={{ marginTop: 6, padding: '4px 0' }} onClick={() => setShowOthers(s => !s)} aria-expanded={showOthers}>{showOthers ? '▾' : '▸'} Other clinicians ({prof.otherClinicians.length})</button>
                   {showOthers && prof.otherClinicians.map(c => <ClinicianRow key={c.name} c={c} other />)}
                 </>
               )}
@@ -125,7 +121,7 @@ function ConditionRow({ c }: { c: Condition }) {
       {open && (
         <div className="cond-body">
           {c.metrics.length > 0 && (
-            <a className="btn" href={href('/compare', { m: c.metrics.map(m => m.id).join(','), c: c.metrics.map((_, i) => String(i)).join(','), r: 'all' })}>Chart {c.metrics.map(m => m.label).join(', ')} →</a>
+            <a className="chipbtn" href={href('/compare', { m: c.metrics.map(m => m.id).join(','), c: c.metrics.map((_, i) => String(i)).join(','), r: 'all' })}>Chart {c.metrics.map(m => m.label).join(', ')} →</a>
           )}
           {c.events.length > 0 && (
             <div>

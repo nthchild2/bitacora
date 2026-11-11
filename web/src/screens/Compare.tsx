@@ -5,6 +5,7 @@ import { go, type Route } from '../lib/router';
 import { Lanes } from '../charts/Lanes';
 import { MetricPicker } from '../components/MetricPicker';
 import { openDoc } from '../components/DocPanel';
+import { PageHead, Segmented } from '../components/ui';
 
 const MAX = 8;
 export const VIEWS: { name: string; ids: string[]; range?: string }[] = [
@@ -40,7 +41,8 @@ export function Compare({ route, overview }: { route: Route; overview: Overview 
   else { const d = RANGES.find(r => r[0] === range)?.[2] ?? 365; from = today - d * DAY; to = today + 3 * DAY; }
   const spanDays = (to - from) / DAY;
   const smoothParam = q.get('s');
-  const smoothing = smoothParam != null ? +smoothParam : spanDays > 800 ? 30 : spanDays > 200 ? 7 : 1;
+  // the daily readings are always drawn; from four months in view a running average is drawn over them, which the switch can change or turn off
+  const smoothing = smoothParam != null ? +smoothParam : spanDays > 1200 ? 30 : spanDays > 120 ? 7 : 1;
   const showRange = q.get('band') === '1';
   const view = q.get('view') ?? 'chart';
   const [highlight, setHighlight] = useState<Treatment | null>(null);
@@ -69,43 +71,34 @@ export function Compare({ route, overview }: { route: Route; overview: Overview 
   const ordered = ids.map(id => shown.find(s => s.id === id)).filter(Boolean) as Series[];
 
   return (
-    <div className="page" style={{ maxWidth: 1480 }}>
-      <div className="page-head">
-        <div>
-          <h1>Compare</h1>
-        </div>
-      </div>
-      <div className="toolbar">
-        <div className="seg" role="group" aria-label="Time range">
+    <div className="page">
+      <PageHead title="Trends" sub={`${fmtDate(iso(from))} – ${fmtDate(iso(Math.min(to, today)))} · ${ids.length} measure${ids.length === 1 ? '' : 's'}`}>
+        <div className="segmented" role="group" aria-label="Period">
           {RANGES.map(([k, l]) => <button key={k} aria-pressed={range === k} onClick={() => set({ r: k, from: undefined, to: undefined })}>{l}</button>)}
-          {range === 'custom' && <button aria-pressed>{fmtDate(iso(from))} – {fmtDate(iso(to))}</button>}
+          {range === 'custom' && <button aria-pressed>Custom</button>}
         </div>
-        <div className="seg" role="group" aria-label="Smoothing">
-          {[[1, 'Daily'], [7, '7-day'], [30, '30-day']].map(([k, l]) => <button key={k} aria-pressed={smoothing === k} onClick={() => set({ s: String(k) })}>{l}</button>)}
-        </div>
-        <label className="small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', color: 'var(--ink-2)' }}>
-          <input type="checkbox" checked={showRange} onChange={e => set({ band: e.target.checked ? '1' : undefined })} /> Daily low–high
-        </label>
-        <div className="seg" role="group" aria-label="Show as" style={{ marginLeft: 'auto' }}>
-          <button aria-pressed={view === 'chart'} onClick={() => set({ view: undefined })}>Chart</button>
-          <button aria-pressed={view === 'table'} onClick={() => set({ view: 'table' })}>Table</button>
-        </div>
-        <button className="btn" onClick={() => setPickerOpen(o => !o)} aria-expanded={pickerOpen}>{pickerOpen ? 'Hide measures' : 'Add measures'}</button>
-      </div>
-      <div className="toolbar" style={{ gap: 6 }}>
-        <span className="small muted" style={{ marginRight: 4 }}>Saved views</span>
-        {VIEWS.map(v => {
-          const avail = v.ids.filter(id => byId.has(id));
-          if (!avail.length) return null;
-          const active = avail.join(',') === ids.join(',');
-          return <button key={v.name} className="btn" aria-pressed={active} style={active ? { background: 'var(--surface)', color: 'var(--ink)', boxShadow: 'inset 0 0 0 1.5px var(--ink-3)' } : undefined}
-            onClick={() => go('/compare', { m: avail.join(','), c: avail.map((_, i) => String(i)).join(','), r: v.range ?? (range === 'custom' ? '1y' : range) }, true)}>{v.name}</button>;
-        })}
-      </div>
+      </PageHead>
 
-      <div style={{ display: 'grid', gridTemplateColumns: pickerOpen ? 'minmax(0,1fr) 300px' : 'minmax(0,1fr)', gap: 16, alignItems: 'start' }}>
-        <div className={`card${loading ? ' loading' : ''}`} style={{ padding: '14px 8px 10px' }}>
-          {!ids.length && <div className="empty">Pick measures on the right to put them on one timeline.</div>}
+      <section className="surface workbar">
+        <div className="viewchips" role="group" aria-label="Saved views">
+          {VIEWS.map(v => {
+            const avail = v.ids.filter(id => byId.has(id));
+            if (!avail.length) return null;
+            return <button key={v.name} className="chipbtn" aria-pressed={avail.join(',') === ids.join(',')}
+              onClick={() => go('/compare', { m: avail.join(','), c: avail.map((_, k) => String(k)).join(','), r: v.range ?? (range === 'custom' ? '1y' : range) }, true)}>{v.name}</button>;
+          })}
+        </div>
+        <div className="workctl">
+          <Segmented label="Readings" value={String(smoothing)} options={[['1', 'Daily only'], ['7', '+ 7-day average'], ['30', '+ 30-day average']]} onChange={k => set({ s: k })} />
+          <button className="chipbtn" aria-pressed={showRange} onClick={() => set({ band: showRange ? undefined : '1' })}>Daily low–high</button>
+          <Segmented label="Show as" value={view === 'table' ? 'table' : 'chart'} options={[['chart', 'Chart'], ['table', 'Table']]} onChange={k => set({ view: k === 'table' ? 'table' : undefined })} />
+          <button className="chipbtn" onClick={() => setPickerOpen(o => !o)} aria-expanded={pickerOpen}>{pickerOpen ? 'Hide measures' : 'Measures'}</button>
+        </div>
+      </section>
+
+      <div className={`trend-grid${pickerOpen ? ' with-picker' : ''}`}>
+        <section className={`surface trend-chart${loading ? ' loading' : ''}`}>
+          {!ids.length && <div className="empty">No measures selected.</div>}
           {ids.length > 0 && view === 'chart' && (
             <Lanes series={ordered} colors={colors} from={from} to={to} today={today} smoothing={smoothing} showRange={showRange}
               spans={spans} highlight={highlight} onHighlight={setHighlight}
@@ -114,14 +107,15 @@ export function Compare({ route, overview }: { route: Route; overview: Overview 
           )}
           {ids.length > 0 && view === 'table' && <SeriesTable series={ordered} colors={colors} from={from} to={to} />}
           {highlight && (
-            <div className="small" style={{ padding: '6px 52px 0', color: 'var(--ink-2)' }}>
-              Shaded: <b>{highlight.name}</b>, {highlight.start ? fmtDate(highlight.start) : '?'} – {highlight.end ? fmtDate(highlight.end) : 'ongoing'}. <a href="#" onClick={e => { e.preventDefault(); setHighlight(null); }}>Clear</a>
+            <div className="factchips" style={{ padding: '8px 52px 0' }}>
+              <span className="factchip">Shaded: <b>{highlight.name}</b> · {highlight.start ? fmtDate(highlight.start) : '?'} – {highlight.end ? fmtDate(highlight.end) : 'now'}</span>
+              <button className="chipbtn ghost" onClick={() => setHighlight(null)}>Clear</button>
             </div>
           )}
-        </div>
+        </section>
         {pickerOpen && (
-          <aside className="card" style={{ position: 'sticky', top: 16, maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', gap: 10, padding: 12 }}>
-            <h2 style={{ fontSize: 15 }}>Measures</h2>
+          <aside className="surface picker">
+            <header><h2>Measures</h2><span>{ids.length} of {MAX}</span></header>
             {metrics ? <MetricPicker metrics={metrics} selected={ids} colors={colors} onToggle={toggle} max={MAX} /> : <p className="muted">Loading…</p>}
           </aside>
         )}
@@ -145,10 +139,10 @@ function SeriesTable({ series, colors, from, to }: { series: Series[]; colors: R
   }
   const rows = [...dates].sort().reverse();
   return (
-    <div className="table-wrap" style={{ maxHeight: 640, overflow: 'auto', padding: '0 8px' }}>
+    <div className="table-wrap" style={{ maxHeight: 640, overflow: 'auto', padding: '0 14px' }}>
       <table>
-        <thead><tr><th style={{ position: 'sticky', top: 0, background: 'var(--surface)' }}>Date</th>{series.map(s => (
-          <th key={s.id} className="num" style={{ position: 'sticky', top: 0, background: 'var(--surface)' }}><span className="key" style={{ display: 'inline-block', background: colors[s.id], marginRight: 6, verticalAlign: 'middle' }} />{s.label} <span className="muted">({s.unit})</span></th>
+        <thead><tr><th style={{ position: 'sticky', top: 0, background: 'var(--card-solid)' }}>Date</th>{series.map(s => (
+          <th key={s.id} className="num" style={{ position: 'sticky', top: 0, background: 'var(--card-solid)' }}><span className="key" style={{ display: 'inline-block', background: colors[s.id], marginRight: 6, verticalAlign: 'middle' }} />{s.label} <span className="muted">({s.unit})</span></th>
         ))}</tr></thead>
         <tbody>{rows.slice(0, 1500).map(d => <tr key={d}><td className="num" style={{ textAlign: 'left' }}>{fmtDate(d)}</td>{series.map(s => <td key={s.id} className="num">{val.get(s.id)?.get(d) ?? ''}</td>)}</tr>)}</tbody>
       </table>

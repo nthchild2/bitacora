@@ -6,6 +6,7 @@ import { timeTicks } from '../charts/axis';
 import { useWidth } from '../charts/useWidth';
 import { BasisIcon } from '../components/Basis';
 import { DocLink } from '../components/DocPanel';
+import { PageHead } from '../components/ui';
 
 interface Raw { date: string; kind: string; title: string; text: string | null; file?: string | null; reported: number }
 interface Item extends Raw { t: number; g: number; key: string }
@@ -60,7 +61,7 @@ export function Timeline({ route }: { route: Route }) {
     return all.filter(it => on.has(GROUPS[it.g].key) && (basis === 'all' || (basis === 'rep') === !!it.reported) && (!qq || nf(`${it.title} ${it.text ?? ''}`).includes(qq)));
   }, [all, on, basis, q]);
 
-  if (!data || !win) return <div className="page"><h1>Timeline</h1><p className="muted">Loading…</p></div>;
+  if (!data || !win) return <><PageHead title="Timeline" /><p className="muted">Loading…</p></>;
   const inView = items.filter(it => it.t >= win.from && it.t <= win.to);
   const picked = sel ? items.find(it => it.key === sel) ?? null : null;
   const lanes = GROUPS.map((g, i) => ({ ...g, i })).filter(g => on.has(g.key));
@@ -74,29 +75,25 @@ export function Timeline({ route }: { route: Route }) {
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>Timeline</h1>
-          <p>{plural(all.length, 'entry')} · {fmtMonth(all[0].t)} – {fmtMonth(all[all.length - 1].t)}</p>
-        </div>
+      <PageHead title="Timeline" sub={<>{plural(all.length, 'entry')} · {fmtMonth(all[0].t)} – {fmtMonth(all[all.length - 1].t)}</>}>
         <div className="toolbar" style={{ margin: 0 }}>
-          <input className="input" type="search" placeholder="Search entries" value={q} onChange={e => setQ(e.target.value)} style={{ width: 200 }} aria-label="Search entries" />
-          <div className="seg" role="group" aria-label="How it is known">
+          <input className="textfield" type="search" placeholder="Search entries" value={q} onChange={e => setQ(e.target.value)} style={{ width: 200 }} aria-label="Search entries" />
+          <div className="segmented" role="group" aria-label="How it is known">
             {([['all', 'All'], ['doc', 'Documented'], ['rep', 'You said']] as const).map(([k, l]) => <button key={k} aria-pressed={basis === k} onClick={() => setBasis(k)}>{l}</button>)}
           </div>
         </div>
-      </div>
+      </PageHead>
 
-      <section className="card tl-stage">
+      <section className="surface tl-stage">
         <div className="tl-top">
           <div>
             <div className="tl-period">{period(win)}</div>
             <div className="small muted">{plural(inView.length, 'entry')} in view{q.trim() || basis !== 'all' ? ` · ${items.length} of ${all.length} match` : ''}</div>
           </div>
           <div className="tl-nav">
-            <button className="btn" onClick={() => setWin({ from: win.from - span / 2, to: win.to - span / 2 })} disabled={win.from <= ext.from + DAY} aria-label="Earlier">←</button>
-            <button className="btn" onClick={() => setWin({ from: win.from + span / 2, to: win.to + span / 2 })} disabled={win.to >= ext.to - DAY} aria-label="Later">→</button>
-            <div className="seg" role="group" aria-label="Length of the period">
+            <button className="chipbtn" onClick={() => setWin({ from: win.from - span / 2, to: win.to - span / 2 })} disabled={win.from <= ext.from + DAY} aria-label="Earlier">←</button>
+            <button className="chipbtn" onClick={() => setWin({ from: win.from + span / 2, to: win.to + span / 2 })} disabled={win.to >= ext.to - DAY} aria-label="Later">→</button>
+            <div className="segmented" role="group" aria-label="Length of the period">
               {PRESETS.map(([id, l, d]) => <button key={id} aria-pressed={preset === id} onClick={() => setWin(d == null ? ext : { from: ext.to - d * DAY, to: ext.to })}>{l}</button>)}
             </div>
           </div>
@@ -113,10 +110,10 @@ export function Timeline({ route }: { route: Route }) {
       </section>
 
       <div className="grid tl-split">
-        <section className="card tl-list">
-          <div className="card-head" style={{ alignItems: 'center' }}>
+        <section className="surface tl-list">
+          <div className="surface-head" style={{ alignItems: 'center' }}>
             <h2>Entries <span className="small muted" style={{ fontWeight: 500 }}>{inView.length}</span></h2>
-            <div className="seg" role="group" aria-label="Order"><button aria-pressed={newest} onClick={() => setNewest(true)}>Newest first</button><button aria-pressed={!newest} onClick={() => setNewest(false)}>Oldest first</button></div>
+            <div className="segmented" role="group" aria-label="Order"><button aria-pressed={newest} onClick={() => setNewest(true)}>Newest first</button><button aria-pressed={!newest} onClick={() => setNewest(false)}>Oldest first</button></div>
           </div>
           <Entries items={newest ? [...inView].reverse() : inView} picked={picked} onPick={pick} />
           {!inView.length && <div className="empty">Nothing in this period{items.length ? '.' : ' matches the filters.'}</div>}
@@ -291,13 +288,13 @@ function Detail({ it, items, treatments, onPick, onClose }: { it: Item; items: I
   const running = treatments.filter(x => x.kind === 'span' && x.start && t(x.start) <= it.t && (!x.end || t(x.end) >= it.t)).sort((a, b) => a.start!.localeCompare(b.start!));
   const d = new Date(it.t);
   return (
-    <section className="card tl-detail">
+    <section className="surface tl-detail">
       <div className="tl-detail-head">
         <span className="tl-chip"><i style={{ background: SLOTS[it.g] }} />{GROUPS[it.g].label}</span>
         <span style={{ display: 'flex', gap: 4 }}>
-          <button className="btn" disabled={i <= 0} onClick={() => onPick(items[i - 1])} aria-label="Previous entry">←</button>
-          <button className="btn" disabled={i < 0 || i >= items.length - 1} onClick={() => onPick(items[i + 1])} aria-label="Next entry">→</button>
-          <button className="btn ghost" onClick={onClose} aria-label="Close">✕</button>
+          <button className="chipbtn" disabled={i <= 0} onClick={() => onPick(items[i - 1])} aria-label="Previous entry">←</button>
+          <button className="chipbtn" disabled={i < 0 || i >= items.length - 1} onClick={() => onPick(items[i + 1])} aria-label="Next entry">→</button>
+          <button className="chipbtn ghost" onClick={onClose} aria-label="Close">✕</button>
         </span>
       </div>
       <div className="small muted">{WEEKDAY[d.getUTCDay()]}, {fmtDate(it.date)}</div>
@@ -321,7 +318,7 @@ function Detail({ it, items, treatments, onPick, onClose }: { it: Item; items: I
           ))}
         </div>
       )}
-      <a className="btn" style={{ marginTop: 14 }} href={href('/compare', { from: iso(it.t - 45 * DAY), to: iso(it.t + 45 * DAY) })}>Chart the weeks around it →</a>
+      <a className="chipbtn" style={{ marginTop: 14 }} href={href('/compare', { from: iso(it.t - 45 * DAY), to: iso(it.t + 45 * DAY) })}>Chart the weeks around it →</a>
     </section>
   );
 }
@@ -333,7 +330,7 @@ function Overview({ inView, items, win, onWin }: { inView: Item[]; items: Item[]
   const months = new Map<string, number>(); for (const it of items) months.set(it.date.slice(0, 7), (months.get(it.date.slice(0, 7)) ?? 0) + 1);
   const busiest = [...months].sort((a, b) => b[1] - a[1]).slice(0, 6);
   return (
-    <section className="card tl-detail">
+    <section className="surface tl-detail">
       <h3>In this period</h3>
       <div className="tl-period" style={{ fontSize: 17, margin: '2px 0 10px' }}>{period(win)}</div>
       {counts.map(c => (

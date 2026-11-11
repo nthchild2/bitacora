@@ -4,6 +4,7 @@ import { fmtDate } from '../lib/format';
 import { go, type Route } from '../lib/router';
 import { openDoc } from '../components/DocPanel';
 import { Sources } from './Sources';
+import { PageHead } from '../components/ui';
 
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
 interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
@@ -15,12 +16,8 @@ export function Records({ route, overview }: { route: Route; overview: Overview 
   const tab = route.q.get('tab') === 'sources' ? 'sources' : 'documents';
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>Documents</h1>
-        </div>
-      </div>
-      <div className="seg" role="tablist" aria-label="Document sections" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
+      <PageHead title="Documents" />
+      <div className="segmented" role="tablist" aria-label="Document sections" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
         {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go('/records', { tab: k }, true)}>{l}</button>)}
       </div>
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
@@ -46,10 +43,10 @@ function Documents({ q0 }: { q0: string }) {
   let rows = data.docs.filter(d => kind === 'All' || cap(d.kind) === kind);
   if (order) rows = rows.filter(d => order.has(d.file)).sort((a, b) => order.get(a.file)! - order.get(b.file)!);
   return (
-    <section className={`card${loading ? ' loading' : ''}`}>
+    <section className={`surface${loading ? ' loading' : ''}`}>
       <div className="toolbar" style={{ marginBottom: 10 }}>
-        <input className="input" type="search" placeholder="Search the text of every document, like insulina or apnea" value={q} onChange={e => setQ(e.target.value)} style={{ flex: 1, minWidth: 240 }} aria-label="Search documents" />
-        <select className="input" value={kind} onChange={e => setKind(e.target.value)} aria-label="Document type">
+        <input className="textfield" type="search" placeholder="Search the text of every document, like insulina or apnea" value={q} onChange={e => setQ(e.target.value)} style={{ flex: 1, minWidth: 240 }} aria-label="Search documents" />
+        <select className="textfield" value={kind} onChange={e => setKind(e.target.value)} aria-label="Document type">
           <option value="All">All types ({data.docs.length})</option>
           {kinds.map(([k, n]) => <option key={k} value={k}>{k} ({n})</option>)}
         </select>

@@ -30,7 +30,7 @@ export function DocPanel() {
   return (
     <dialog ref={ref} className="panel" aria-labelledby="doc-title" onClick={e => { if (e.target === ref.current) ref.current?.close(); }}>
       <div className="panel-body" style={{ position: 'relative' }}>
-        <button className="btn ghost panel-close" onClick={() => ref.current?.close()} aria-label="Close">✕</button>
+        <button className="chipbtn ghost panel-close" onClick={() => ref.current?.close()} aria-label="Close">✕</button>
         {!doc && <p className="muted">Loading…</p>}
         {doc?.missing && <><h2 id="doc-title">{file}</h2><p className="muted">This file isn't described in the vault yet.</p></>}
         {doc && !doc.missing && (

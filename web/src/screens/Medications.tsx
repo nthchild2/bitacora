@@ -7,6 +7,7 @@ import { useWidth } from '../charts/useWidth';
 import { BasisIcon, BasisLegend, BasisMark } from '../components/Basis';
 import { openDoc } from '../components/DocPanel';
 import { BASIS_LABEL, type Basis } from '../lib/profile';
+import { PageHead } from '../components/ui';
 
 interface Rx {
   name: string; group: string | null; kind: 'span' | 'point' | 'undated'; start: string | null; end: string | null;
@@ -37,20 +38,19 @@ const effectsFor = (x: Rx, rows: EffectRow[]) => rows.filter(r => x.name.toLower
 
 export function Medications({ route }: { route: Route }) {
   const { data } = useApi<MedsData>('/api/medications');
-  if (!data) return <div className="page"><h1>Medications</h1><p className="muted">Loading…</p></div>;
+  if (!data) return <><PageHead title="Medications" /><p className="muted">Loading…</p></>;
   const current = data.treatments.filter(x => x.current).sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''));
   const undated = data.treatments.filter(x => x.kind === 'undated');
   const used = new Set<Basis>([...data.treatments.map(x => x.basis), ...data.equipment.map(e => e.basis)]);
   return (
     <div className="page">
-      <div className="page-head">
-        <h1>Medications</h1>
+      <PageHead title="Medications">
         <BasisLegend used={used} />
-      </div>
+      </PageHead>
 
       <div className="grid rx-top">
-        <section className="card">
-          <div className="card-head"><h2>Current</h2><span className="small muted">{current.length}</span></div>
+        <section className="surface">
+          <div className="surface-head"><h2>Current</h2><span className="small muted">{current.length}</span></div>
           {current.map(m => (
             <div key={m.name} className="kv-row">
               <span style={{ minWidth: 0 }}><b style={{ fontWeight: 600 }}>{m.name}</b>{m.group && <span className="small muted"> · {m.group}</span>}</span>
@@ -60,8 +60,8 @@ export function Medications({ route }: { route: Route }) {
           {!current.length && <p className="muted small">None.</p>}
         </section>
         {data.equipment.length > 0 && (
-          <section className="card">
-            <div className="card-head"><h2>Equipment</h2></div>
+          <section className="surface">
+            <div className="surface-head"><h2>Equipment</h2></div>
             {data.equipment.map(e => (
               <div key={e.name} className="kv-row">
                 <span style={{ minWidth: 0 }}><b style={{ fontWeight: 600 }}>{e.name}</b>{e.detail && <span className="small muted" style={{ display: 'block' }}>{e.detail}</span>}</span>
@@ -79,8 +79,8 @@ export function Medications({ route }: { route: Route }) {
       <History data={data} route={route} />
 
       {undated.length > 0 && (
-        <section className="card">
-          <div className="card-head"><h2>Dates unknown</h2><span className="small muted">{undated.length}</span></div>
+        <section className="surface">
+          <div className="surface-head"><h2>Dates unknown</h2><span className="small muted">{undated.length}</span></div>
           {undated.map(x => (
             <div key={x.name} className="kv-row" style={{ alignItems: 'baseline' }}>
               <span style={{ minWidth: 0 }}>
@@ -110,8 +110,8 @@ function DocMeds({ docs }: { docs: DocMed[] }) {
   }
   const span = (g: DocMed[]) => { const ds = g.map(d => d.date).filter(Boolean).sort() as string[]; return !ds.length ? 'Undated' : ds[0] === ds[ds.length - 1] ? fmtDate(ds[0]) : `${fmtDate(ds[0])} – ${fmtDate(ds[ds.length - 1])}`; };
   return (
-    <section className="card">
-      <div className="card-head"><h2>In documents</h2><span className="small muted">{docs.length}</span></div>
+    <section className="surface">
+      <div className="surface-head"><h2>In documents</h2><span className="small muted">{docs.length}</span></div>
       <div className="table-wrap">
         <table className="rx-docs">
           <thead><tr><th>Medicine</th><th>Dose</th><th>How often</th><th>For</th><th>Status</th></tr></thead>
@@ -186,16 +186,16 @@ function History({ data, route }: { data: MedsData; route: Route }) {
   const fx = data.effects.rows;
 
   return (
-    <section className="card">
-      <div className="card-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+    <section className="surface">
+      <div className="surface-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <h2>History</h2>
         <div className="rx-controls">
           {view === 'chart' && (
-            <div className="seg" role="group" aria-label="Period">
+            <div className="segmented" role="group" aria-label="Period">
               {RANGES.map(([id, l]) => <button key={id} aria-pressed={range === id} onClick={() => set({ r: id })}>{l}</button>)}
             </div>
           )}
-          <div className="seg" role="group" aria-label="View">
+          <div className="segmented" role="group" aria-label="View">
             <button aria-pressed={view === 'chart'} onClick={() => set({ view: 'chart' })}>Chart</button>
             <button aria-pressed={view === 'table'} onClick={() => set({ view: 'table' })}>Table</button>
           </div>
@@ -267,7 +267,7 @@ function History({ data, route }: { data: MedsData; route: Route }) {
                                 </div>
                                 {x.note && <div style={{ maxWidth: 760 }}>{x.note}</div>}
                                 <Effects list={list} />
-                                <a className="btn" style={{ marginTop: 2 }} href={href('/compare', {
+                                <a className="chipbtn" style={{ marginTop: 2 }} href={href('/compare', {
                                   from: iso(a - (x.kind === 'point' ? 45 : 30) * DAY),
                                   ...(ongoing(x) ? {} : { to: iso(t(x.kind === 'point' ? x.start! : x.end!) + (x.kind === 'point' ? 45 : 30) * DAY) }),
                                   hl: x.name,
@@ -300,8 +300,8 @@ function History({ data, route }: { data: MedsData; route: Route }) {
 function EffectsTable({ areas, rows }: { areas: string[]; rows: EffectRow[] }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <section className="card">
-      <div className="card-head">
+    <section className="surface">
+      <div className="surface-head">
         <h2>Effects you reported</h2>
         <div className="legend" style={{ margin: 0 }}>
           {(Object.keys(GLYPH) as Effect[]).map(e => <span key={e} className={`rx-fx ${e}`}><i aria-hidden>{GLYPH[e]}</i>{WORD[e]}</span>)}

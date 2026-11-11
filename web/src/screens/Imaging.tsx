@@ -3,6 +3,7 @@ import { useApi } from '../lib/api';
 import { fmtDate } from '../lib/format';
 import { DocLink } from '../components/DocPanel';
 import { Odontogram } from '../charts/Odontogram';
+import { PageHead } from '../components/ui';
 
 interface Study { id: string; title: string; date: string; modality: string; report_file: string | null; summary: string | null; has_report: number; rot_dir: string | null; rot_n: number | null; rot_label: string | null }
 interface SeriesRow { study: string; idx: number; dir: string; name: string; what: string | null; plane: string | null; n: number; orig: number | null; thick: number | null }
@@ -15,25 +16,20 @@ const src = (study: string, dir: string, i: number) => `/files/imaging/${study}/
 
 export function Imaging() {
   const { data } = useApi<ImagingData>('/api/imaging');
-  if (!data) return <div className="page"><h1>Imaging</h1><p className="muted">Loading…</p></div>;
+  if (!data) return <><PageHead title="Imaging" /><p className="muted">Loading…</p></>;
   const pano = data.extras.find(e => e.kind === 'panoramic');
   const xray = data.extras.find(e => e.kind === 'xray');
   const xrays = data.studyList.filter(s => s.type === 'X-ray');
   return (
     <div className="page" style={{ maxWidth: 1480 }}>
-      <div className="page-head">
-        <div>
-          <h1>Imaging</h1>
-          <p>Previews, reduced to 640 pixels with long series thinned. The original files hold the full detail.</p>
-        </div>
-      </div>
+      <PageHead title="Imaging" sub="Previews, reduced to 640 pixels with long series thinned. The original files hold the full detail." />
       {data.studies.length > 0 && <Viewer data={data} />}
 
       {(data.dental.length > 0 || pano) && (
         <div className="grid g2" style={{ alignItems: 'start' }}>
           {data.dental.length > 0 && (
-            <section className="card">
-              <div className="card-head"><h2>Dental</h2><span className="small muted">{data.dental[0].source_title}</span></div>
+            <section className="surface">
+              <div className="surface-head"><h2>Dental</h2><span className="small muted">{data.dental[0].source_title}</span></div>
               <Odontogram teeth={data.dental} />
               <table style={{ marginTop: 8 }}><tbody>{data.dental.map(t => (
                 <tr key={t.tooth}><td style={{ whiteSpace: 'nowrap', width: 1 }}><b style={{ fontWeight: 650 }}>Tooth {t.tooth}</b></td><td>{t.finding}</td><td className="muted">{t.treatment}</td></tr>
@@ -42,8 +38,8 @@ export function Imaging() {
             </section>
           )}
           {pano && (
-            <section className="card dark-media">
-              <div className="card-head"><h2>{pano.title}</h2></div>
+            <section className="surface dark-media">
+              <div className="surface-head"><h2>{pano.title}</h2></div>
               <img src={`/files/imaging/${pano.path}`} alt={pano.title} style={{ width: '100%', display: 'block', borderRadius: 6 }} />
               <p className="small" style={{ margin: '8px 0 0', opacity: 0.75 }}>{pano.note}</p>
             </section>
@@ -52,8 +48,8 @@ export function Imaging() {
       )}
 
       {(xray || xrays.length > 0) && (
-        <section className="card">
-          <div className="card-head"><h2>X-rays</h2><span className="small muted">Reports for most X-rays are on file, but not the images</span></div>
+        <section className="surface">
+          <div className="surface-head"><h2>X-rays</h2><span className="small muted">Reports for most X-rays are on file, but not the images</span></div>
           <div style={{ display: 'grid', gridTemplateColumns: xray ? 'minmax(0, 320px) minmax(0, 1fr)' : '1fr', gap: 16, alignItems: 'start' }} className="xray-grid">
             {xray && <a href={`/files/imaging/${xray.path}`} target="_blank" rel="noreferrer" style={{ background: '#000', borderRadius: 8, display: 'block' }}><img src={`/files/imaging/${xray.path}`} alt={xray.title} style={{ width: '100%', maxHeight: 360, objectFit: 'contain', display: 'block' }} /></a>}
             <div className="table-wrap"><table>
@@ -67,8 +63,8 @@ export function Imaging() {
         </section>
       )}
 
-      <section className="card">
-        <div className="card-head"><h2>All imaging and specialist studies</h2><span className="small muted">{data.studyList.length} studies</span></div>
+      <section className="surface">
+        <div className="surface-head"><h2>All imaging and specialist studies</h2><span className="small muted">{data.studyList.length} studies</span></div>
         <div className="table-wrap"><table>
           <thead><tr><th>Date</th><th>Type</th><th>Study</th><th>Result</th><th></th></tr></thead>
           <tbody>{data.studyList.map((s, i) => (

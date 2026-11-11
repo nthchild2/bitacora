@@ -7,6 +7,7 @@ import { go, href, type Route } from '../lib/router';
 import { rolling, toPoints } from '../lib/series';
 import { useWidth } from '../charts/useWidth';
 import { DocLink } from '../components/DocPanel';
+import { PageHead } from '../components/ui';
 
 interface Mover { id: string; label: string; group: string; unit: string; decimals: number; now: number; before: number | null; yearAgo: number | null; sd: number }
 interface OutLab { id: string; label: string; unit: string; decimals: number; group: string; date: string; value: number; ref_low: number | null; ref_high: number | null; flag: string; file: string | null }
@@ -16,22 +17,22 @@ interface InsightsData {
   out: OutLab[]; stale: { id: string; label: string; group: string; last: string; n: number; days: number }[]; tests: number;
 }
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const UP = 'var(--s2)', DOWN = 'var(--s1)';
+const UP = 'var(--c-body)', DOWN = 'var(--c-air)';
 const range = (lo: number | null, hi: number | null, d: number) => (lo != null && hi != null ? `${fmtNum(lo, d)}–${fmtNum(hi, d)}` : hi != null ? `up to ${fmtNum(hi, d)}` : lo != null ? `${fmtNum(lo, d)} or more` : '');
 
 export function Insights({ route }: { route: Route }) {
   const { data } = useApi<InsightsData>('/api/insights');
   const set = (patch: Record<string, string>) => go('/insights', { ...Object.fromEntries(route.q.entries()), ...patch }, true);
-  if (!data) return <div className="page"><h1>Insights</h1><p className="muted">Loading…</p></div>;
+  if (!data) return <><PageHead title="Insights" /><p className="muted">Loading…</p></>;
   return (
     <div className="page">
-      <div className="page-head"><h1>Insights</h1></div>
+      <PageHead title="Insights" />
       {data.movers.length > 0 && <Movers movers={data.movers} against={route.q.get('vs') === 'year' ? 'year' : 'prior'} onAgainst={v => set({ vs: v })} />}
       {data.links.ids.length > 2 && <Links links={data.links} pair={route.q.get('pair')} onPair={p => set({ pair: p })} />}
       <YearOnYear id={route.q.get('y') ?? 'apple:RestingHeartRate'} onPick={id => set({ y: id })} today={data.today} />
       {data.out.length > 0 && (
-        <section className="card">
-          <div className="card-head"><h2>Latest lab results outside their range</h2><span className="small muted">{data.out.length} of {data.tests} tests</span></div>
+        <section className="surface">
+          <div className="surface-head"><h2>Latest lab results outside their range</h2><span className="small muted">{data.out.length} of {data.tests} tests</span></div>
           <div className="table-wrap"><table>
             <thead><tr><th>Test</th><th className="num">Result</th><th>Range on the report</th><th /><th>Date</th><th /></tr></thead>
             <tbody>{data.out.map(o => (
@@ -58,12 +59,12 @@ function Movers({ movers, against, onAgainst }: { movers: Mover[]; against: 'pri
     .filter((x): x is Mover & { ref: number; z: number } => !!x).sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 14);
   const max = Math.max(0.5, ...rows.map(r => Math.abs(r.z)));
   return (
-    <section className="card">
-      <div className="card-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+    <section className="surface">
+      <div className="surface-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <h2>What changed in the last 90 days</h2>
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div className="legend" style={{ margin: 0 }}><span><i className="swatch" style={{ background: DOWN }} />Lower</span><span><i className="swatch" style={{ background: UP }} />Higher</span></div>
-          <div className="seg" role="group" aria-label="Compared with"><button aria-pressed={against === 'prior'} onClick={() => onAgainst('prior')}>Against the 90 days before</button><button aria-pressed={against === 'year'} onClick={() => onAgainst('year')}>Against a year ago</button></div>
+          <div className="segmented" role="group" aria-label="Compared with"><button aria-pressed={against === 'prior'} onClick={() => onAgainst('prior')}>Against the 90 days before</button><button aria-pressed={against === 'year'} onClick={() => onAgainst('year')}>Against a year ago</button></div>
         </div>
       </div>
       <div className="mv">
@@ -91,8 +92,8 @@ function Links({ links, pair, onPair }: { links: InsightsData['links']; pair: st
   const [pa, pb] = (pair ?? (pairs[0] ? `${links.ids[pairs[0].a]}~${links.ids[pairs[0].b]}` : '~')).split('~');
   const ia = links.ids.indexOf(pa), ib = links.ids.indexOf(pb);
   return (
-    <section className="card">
-      <div className="card-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}><h2>Measures that move together, day to day</h2>
+    <section className="surface">
+      <div className="surface-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}><h2>Measures that move together, day to day</h2>
         <div className="legend" style={{ margin: 0 }}><span>Opposite</span><span style={{ width: 120, height: 10, borderRadius: 4, background: `linear-gradient(90deg, ${shade(-0.6)}, var(--div-mid), ${shade(0.6)})` }} /><span>Together</span></div>
       </div>
       <div className="grid lk">
@@ -142,14 +143,14 @@ function Scatter({ a, b, r }: { a: string; b: string; r: { r: number | null; n: 
   const inside = pts.filter(p => p[0] >= x.domain()[0] && p[0] <= x.domain()[1] && p[1] >= y.domain()[0] && p[1] <= y.domain()[1]);
   return (
     <div ref={ref} style={{ marginTop: 14, borderTop: '1px solid var(--grid)', paddingTop: 12 }}>
-      <div className="card-head"><div><b style={{ fontWeight: 650 }}>{sa.label} and {sb.label}</b><span className="small muted"> · {r.r != null ? `${r.r > 0 ? '+' : '−'}${Math.abs(r.r).toFixed(2)}` : ''} over {r.n} days · each dot is one day, as its distance from that measure's 29-day average</span></div>
-        <a className="btn" href={href('/compare', { m: `${a},${b}`, r: '1y' })}>Chart both →</a></div>
+      <div className="surface-head"><div><b style={{ fontWeight: 650 }}>{sa.label} and {sb.label}</b><span className="small muted"> · {r.r != null ? `${r.r > 0 ? '+' : '−'}${Math.abs(r.r).toFixed(2)}` : ''} over {r.n} days · each dot is one day, as its distance from that measure's 29-day average</span></div>
+        <a className="chipbtn" href={href('/compare', { m: `${a},${b}`, r: '1y' })}>Chart both →</a></div>
       {w > 0 && (
         <svg className="chart-svg" width={L + pw + 10} height={H + 34} role="img" aria-label={`Scatter of daily ${sa.label} against ${sb.label}`}>
           {y.ticks(5).map(k => <g key={k}><line className="gridline" x1={L} x2={L + pw} y1={y(k)} y2={y(k)} /><text x={L - 6} y={y(k)} dy="0.32em" textAnchor="end">{k > 0 ? '+' : ''}{Number.isInteger(k) ? k : fmtNum(k, 1)}</text></g>)}
           {x.ticks(6).map(k => <g key={k}><line className="gridline" x1={x(k)} x2={x(k)} y1={6} y2={H} /><text x={x(k)} y={H + 14} textAnchor="middle">{k > 0 ? '+' : ''}{Number.isInteger(k) ? k : fmtNum(k, 1)}</text></g>)}
           <line x1={x(0)} x2={x(0)} y1={6} y2={H} stroke="var(--axis)" /><line x1={L} x2={L + pw} y1={y(0)} y2={y(0)} stroke="var(--axis)" />
-          {inside.map(p => <circle key={p[2]} cx={x(p[0])} cy={y(p[1])} r={2.5} fill="var(--s1)" opacity={0.45}><title>{`${fmtDate(p[2])}: ${p[0] > 0 ? '+' : ''}${fmtNum(p[0], 1)} ${sa.unit}, ${p[1] > 0 ? '+' : ''}${fmtNum(p[1], 1)} ${sb.unit}`}</title></circle>)}
+          {inside.map(p => <circle key={p[2]} cx={x(p[0])} cy={y(p[1])} r={2.5} fill="var(--brand)" opacity={0.45}><title>{`${fmtDate(p[2])}: ${p[0] > 0 ? '+' : ''}${fmtNum(p[0], 1)} ${sa.unit}, ${p[1] > 0 ? '+' : ''}${fmtNum(p[1], 1)} ${sb.unit}`}</title></circle>)}
           <text x={L + pw / 2} y={H + 30} textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{sa.label} ({sa.unit})</text>
           <text transform={`translate(11,${H / 2}) rotate(-90)`} textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{sb.label} ({sb.unit})</text>
         </svg>
@@ -181,10 +182,10 @@ function YearOnYear({ id, onPick, today }: { id: string; onPick: (id: string) =>
   const ends = years.map(yr => { const e = [...yr.v.entries()].reverse().find(k => k[1] != null); return e ? { year: yr.year, m: e[0], py: y(e[1]!) } : null; }).filter((e): e is { year: string; m: number; py: number } => !!e).sort((a, b) => a.py - b.py);
   ends.forEach((e, i) => { const prev = ends.slice(0, i).filter(k => k.m === e.m).map(k => labelY.get(k.year)!); labelY.set(e.year, prev.length ? Math.max(e.py, Math.max(...prev) + 13) : e.py); });
   return (
-    <section className="card">
-      <div className="card-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+    <section className="surface">
+      <div className="surface-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <h2>Year against year</h2>
-        <select className="btn" value={id} onChange={e => onPick(e.target.value)} aria-label="Measure">{options.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+        <select className="chipbtn" value={id} onChange={e => onPick(e.target.value)} aria-label="Measure">{options.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
       </div>
       <div ref={ref}>
         {w > 0 && vals.length > 1 && s && (
@@ -200,7 +201,7 @@ function YearOnYear({ id, onPick, today }: { id: string; onPick: (id: string) =>
               const ly = end ? labelY.get(yr.year) ?? y(end[1]!) : 0;
               return (
                 <g key={yr.year} opacity={op}>
-                  {segs.map((g, j) => (g.length > 1 ? <path key={j} d={d3line()(g) ?? ''} fill="none" stroke="var(--s1)" strokeWidth={last ? 2.5 : 2} strokeLinejoin="round" /> : <circle key={j} cx={g[0][0]} cy={g[0][1]} r={3} fill="var(--s1)" />))}
+                  {segs.map((g, j) => (g.length > 1 ? <path key={j} d={d3line()(g) ?? ''} fill="none" stroke="var(--brand)" strokeWidth={last ? 2.5 : 2} strokeLinejoin="round" /> : <circle key={j} cx={g[0][0]} cy={g[0][1]} r={3} fill="var(--brand)" />))}
                   {end && <text x={x(end[0]) + 8} y={ly} dy="0.32em" style={{ fill: 'var(--ink-2)', fontWeight: last ? 650 : 400 }}>{yr.year}</text>}
                 </g>
               );
@@ -225,15 +226,15 @@ function Stale({ stale, today }: { stale: InsightsData['stale']; today: string }
   const [all, setAll] = useState(false);
   const rows = all ? stale : stale.slice(0, 12);
   return (
-    <section className="card">
-      <div className="card-head"><h2>Lab tests last done over a year ago</h2><span className="small muted">{stale.length}</span></div>
+    <section className="surface">
+      <div className="surface-head"><h2>Lab tests last done over a year ago</h2><span className="small muted">{stale.length}</span></div>
       <div className="stale">{rows.map(s => (
         <a key={s.id} className="kv-row" href={href('/compare', { m: s.id, r: 'all' })} style={{ color: 'inherit' }}>
           <span><b style={{ fontWeight: 600 }}>{s.label}</b><span className="small muted"> · {s.group}</span></span>
           <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{fmtDate(s.last)} · {ago(s.last, today)}{s.n > 1 ? ` · ${s.n} results` : ''}</span>
         </a>
       ))}</div>
-      {stale.length > 12 && <button className="btn ghost" style={{ marginTop: 6, padding: '4px 0' }} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${stale.length}`}</button>}
+      {stale.length > 12 && <button className="chipbtn ghost" style={{ marginTop: 6, padding: '4px 0' }} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${stale.length}`}</button>}
     </section>
   );
 }

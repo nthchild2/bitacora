@@ -4,6 +4,7 @@ import { go, type Route } from '../lib/router';
 import { BasisMark } from '../components/Basis';
 import { DocLink } from '../components/DocPanel';
 import { fmtSince, type Basis, type Clinician, type CurrentMed, type Fact, type Surgery } from '../lib/profile';
+import { PageHead } from '../components/ui';
 
 interface VisitData {
   today: string; facts: Fact[]; surgeries: Surgery[]; careTeam: Clinician[];
@@ -23,7 +24,7 @@ export function Visit({ route }: { route: Route }) {
   const { data } = useApi<VisitData>('/api/visit');
   const hidden = new Set((route.q.get('hide') ?? '').split(',').filter(Boolean));
   const toggle = (k: string) => { const next = new Set(hidden); if (next.has(k)) next.delete(k); else next.add(k); go('/visit', { hide: [...next].join(',') }, true); };
-  if (!data) return <div className="page"><h1>Visit prep</h1><p className="muted">Loading…</p></div>;
+  if (!data) return <><PageHead title="Visit prep" /><p className="muted">Loading…</p></>;
   const get = (k: string) => data.facts.find(f => f.key === k);
   const who = [get('age') && `${get('age')!.value} years old`, get('sex')?.value, get('birth_date') && `born ${get('birth_date')!.value}`].filter(Boolean).join(' · ');
   const basics = data.facts.filter(f => !['name', 'age', 'sex', 'birth_date'].includes(f.key));
@@ -34,19 +35,18 @@ export function Visit({ route }: { route: Route }) {
   };
   const on = (k: string) => has[k] && !hidden.has(k);
   const List = ({ k, items }: { k: string; items: string[] }) => <Section k={k}><ul className="vp-list">{items.map(x => <li key={x}>{x}</li>)}</ul></Section>;
-  const Section = ({ k, children, wide }: { k: string; children: React.ReactNode; wide?: boolean }) => (!on(k) ? null : <section className={`card vp-sec${wide ? ' wide' : ''}`}><h2>{SECTIONS.find(s => s[0] === k)![1]}</h2>{children}</section>);
+  const Section = ({ k, children, wide }: { k: string; children: React.ReactNode; wide?: boolean }) => (!on(k) ? null : <section className={`surface vp-sec${wide ? ' wide' : ''}`}><h2>{SECTIONS.find(s => s[0] === k)![1]}</h2>{children}</section>);
 
   return (
     <div className="page vp">
-      <div className="page-head no-print">
-        <h1>Visit prep</h1>
-        <button className="btn" onClick={() => print()}>Print or save as PDF</button>
-      </div>
+      <PageHead title="Visit prep" className="no-print">
+        <button className="chipbtn" onClick={() => print()}>Print or save as PDF</button>
+      </PageHead>
       <div className="vp-pick no-print" role="group" aria-label="Sections on the page">
         {SECTIONS.filter(([k]) => has[k]).map(([k, l]) => <button key={k} className="chip-soft vp-chip" aria-pressed={!hidden.has(k)} onClick={() => toggle(k)}>{hidden.has(k) ? '' : '✓ '}{l}</button>)}
       </div>
 
-      <section className="card vp-head">
+      <section className="surface vp-head">
         <div><div style={{ fontSize: 22, fontWeight: 650 }}>{get('name')?.value ?? 'Health summary'}</div><div style={{ color: 'var(--ink-2)' }}>{who}</div></div>
         <div className="small muted" style={{ textAlign: 'right' }}>Data to {fmtDate(data.today)}</div>
       </section>

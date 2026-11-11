@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { scaleLinear, scaleUtc } from 'd3-scale';
-import { useApi, type Overview } from '../lib/api';
-import { fmtDate, fmtMonth, fmtNum, t } from '../lib/format';
-import { href } from '../lib/router';
+import { useApi, type Overview, type Series } from '../lib/api';
+import { DAY, ago, fmtDate, fmtMonth, fmtNum, t } from '../lib/format';
+import { go, href, type Route } from '../lib/router';
+import { toPoints } from '../lib/series';
 import { timeTicks } from '../charts/axis';
 import { useWidth } from '../charts/useWidth';
-import { Tiles } from '../components/Tiles';
+import { PERIODS, StatTiles } from '../components/StatTile';
+import { Badge, PageHead, Segmented, TraceChart } from '../components/ui';
 
 interface Ecg { id: number; date: string; classification: string | null; bpm: number | null }
 interface EcgDetail extends Ecg { symptoms: string | null; device: string | null; lead: string | null; unit: string | null; hz: number; samples: number[]; missing?: boolean }
@@ -15,19 +17,67 @@ interface HeartData {
 }
 const words = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).replace(/ (\w)/g, (_, c) => ' ' + c.toLowerCase());
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
-const ACT = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--muted)'];
+const ACT = ['var(--c-move)', 'var(--c-air)', 'var(--c-body)', 'var(--text-3)'];
 
-export function Heart({ overview }: { overview: Overview }) {
+type HeartPeriod = 'month' | 'quarter' | 'year';
+const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+
+export function Heart({ route, overview }: { route: Route; overview: Overview }) {
   const { data } = useApi<HeartData>('/api/heart');
-  if (!data) return <div className="page"><h1>Heart</h1><p className="muted">Loading…</p></div>;
+  const { data: series } = useApi<Series[]>(`/api/series?ids=${encodeURIComponent('apple:RestingHeartRate')}`);
+  const period = (['month', 'quarter', 'year'] as HeartPeriod[]).find(p => p === route.q.get('p')) ?? 'quarter';
+  if (!data) return <><PageHead title="Heart" /><p className="muted">Loading…</p></>;
+  const P = PERIODS[period], T = t(overview.today);
+  const rest = series?.find(x => x.id === 'apple:RestingHeartRate' && !x.missing && x.rows?.length);
+  const pts = rest ? toPoints(rest) : [], cur = pts.filter(p => p.t > T - P.days * DAY), prev = pts.filter(p => p.t <= T - P.days * DAY && p.t > T - 2 * P.days * DAY);
+  const avg = cur.length ? mean(cur.map(p => p.v)) : null, before = prev.length >= 5 ? mean(prev.map(p => p.v)) : null;
+  const low = cur.reduce<typeof cur[number] | null>((a, p) => (!a || p.v < a.v ? p : a), null), high = cur.reduce<typeof cur[number] | null>((a, p) => (!a || p.v > a.v ? p : a), null);
+  const bp = data.bp, last = bp[bp.length - 1];
+  const top = bp.reduce<typeof bp[number] | null>((a, r) => (!a || r[1] > a[1] ? r : a), null), bottom = bp.reduce<typeof bp[number] | null>((a, r) => (!a || r[1] < a[1] ? r : a), null);
+
   return (
     <div className="page">
-      <div className="page-head"><h1>Heart</h1></div>
-      <Tiles ids={['apple:RestingHeartRate', 'apple:HeartRateVariabilitySDNN', 'apple:WalkingHeartRateAverage', 'apple:VO2Max']} today={overview.today} />
-      {data.hourly.length > 0 && <section className="card"><HourGrid rows={data.hourly} /></section>}
-      {data.bp.length > 0 && <section className="card"><BloodPressure bp={data.bp} /></section>}
+      <PageHead title="Heart">
+        <Segmented label="Period" value={period} options={[['month', 'Month'], ['quarter', '3 months'], ['year', 'Year']]} onChange={p => go('/heart', { p }, true)} />
+      </PageHead>
+
+      <div className={avg != null && bp.length ? 'cols-hero' : 'grid'}>
+        {avg != null && (
+          <section className="surface hero" style={{ ['--c-page' as string]: 'var(--c-heart)' }}>
+            <div className="top">
+              <div>
+                <div className="caption"><Badge icon="heart" color="var(--hero-accent)" />Resting heart rate · last {P.span}</div>
+                <div className="big">{fmtNum(avg, 0)}<small>bpm</small></div>
+              </div>
+              <div className="herofigs">
+                <div className="herofig"><span>Against {P.before}</span><b>{before == null ? '–' : `${avg - before >= 0.5 ? '▲' : avg - before <= -0.5 ? '▼' : '•'} ${fmtNum(Math.abs(avg - before), 0)} bpm`}</b><small>{before == null ? 'Too few readings' : `${fmtNum(before, 0)} → ${fmtNum(avg, 0)} bpm`}</small></div>
+                {low && <div className="herofig"><span>Lowest day</span><b>{fmtNum(low.v, 0)} bpm</b><small>{fmtDate(low.date)}</small></div>}
+                {high && <div className="herofig"><span>Highest day</span><b>{fmtNum(high.v, 0)} bpm</b><small>{fmtDate(high.date)}</small></div>}
+              </div>
+            </div>
+            <TraceChart height={210} points={cur.map(p => ({ date: p.date, v: p.v }))} label={`Resting heart rate, daily, last ${P.span}`} fmt={v => `${fmtNum(v, 0)} bpm`} dateFmt={d => fmtDate(d)} />
+          </section>
+        )}
+        {bp.length > 0 && (
+          <section className="surface">
+            <header><h2>Blood pressure</h2><span>{bp.length} readings</span></header>
+            <div className="caption">Latest · {fmtDate(last[0].slice(0, 10))} · {ago(last[0].slice(0, 10), overview.today)}</div>
+            <div className="figure" style={{ margin: '8px 0 12px' }}>{last[1]}/{last[2]}<small>mmHg</small></div>
+            <div className="kv-row"><span className="muted">Average</span><b>{Math.round(mean(bp.map(r => r[1])))}/{Math.round(mean(bp.map(r => r[2])))}</b></div>
+            <div className="kv-row"><span className="muted">Upper number (systolic)</span><b>{Math.min(...bp.map(r => r[1]))} – {Math.max(...bp.map(r => r[1]))}</b></div>
+            <div className="kv-row"><span className="muted">Lower number (diastolic)</span><b>{Math.min(...bp.map(r => r[2]))} – {Math.max(...bp.map(r => r[2]))}</b></div>
+            {top && <div className="kv-row"><span className="muted">Highest reading</span><span className="kv-right"><b style={{ color: 'var(--text)' }}>{top[1]}/{top[2]}</b>&nbsp;· {fmtDate(top[0].slice(0, 10))}</span></div>}
+            {bottom && <div className="kv-row"><span className="muted">Lowest reading</span><span className="kv-right"><b style={{ color: 'var(--text)' }}>{bottom[1]}/{bottom[2]}</b>&nbsp;· {fmtDate(bottom[0].slice(0, 10))}</span></div>}
+            <div className="kv-row"><span className="muted">Readings from</span><span className="kv-right">{fmtDate(bp[0][0].slice(0, 10))} – {fmtDate(last[0].slice(0, 10))}</span></div>
+          </section>
+        )}
+      </div>
+
+      <StatTiles ids={['apple:HeartRateVariabilitySDNN', 'apple:WalkingHeartRateAverage', 'apple:VO2Max', 'apple:HeartRate']} today={overview.today} period={period} />
+      {data.hourly.length > 0 && <section className="surface"><HourGrid rows={data.hourly} /></section>}
+      {data.bp.length > 0 && <section className="surface"><BloodPressure bp={data.bp} /></section>}
       {data.ecgs.length > 0 && <Ecgs ecgs={data.ecgs} />}
-      {data.workouts.length > 0 && <section className="card"><Workouts rows={data.workouts} /></section>}
+      {data.workouts.length > 0 && <section className="surface"><Workouts rows={data.workouts} /></section>}
     </div>
   );
 }
@@ -38,10 +88,10 @@ function HourGrid({ rows }: { rows: HeartData['hourly'] }) {
   const [hover, setHover] = useState<{ m: number; h: number; x: number; y: number } | null>(null);
   const vals = rows.flatMap(r => r.hours).filter((x): x is number => x != null), lo = Math.min(...vals), hi = Math.max(...vals);
   const L = 44, CH = 13, pw = Math.max(60, w - L), cw = pw / rows.length;
-  const shade = (v: number) => `color-mix(in srgb, var(--s8) ${Math.round(8 + ((v - lo) / (hi - lo || 1)) * 92)}%, var(--surface-2))`;
+  const shade = (v: number) => `color-mix(in srgb, var(--c-heart) ${Math.round(8 + ((v - lo) / (hi - lo || 1)) * 92)}%, var(--surface-2))`;
   return (
     <div ref={ref}>
-      <div className="card-head"><h2>Heart rate by hour and month</h2>
+      <div className="surface-head"><h2>Heart rate by hour and month</h2>
         <div className="legend" style={{ margin: 0 }}><span>{Math.round(lo)} bpm</span><span style={{ width: 120, height: 10, borderRadius: 4, background: `linear-gradient(90deg, ${shade(lo)}, ${shade(hi)})` }} /><span>{Math.round(hi)} bpm</span></div>
       </div>
       {w > 0 && (
@@ -75,11 +125,11 @@ function BloodPressure({ bp }: { bp: HeartData['bp'] }) {
   const avg = (k: 1 | 2) => bp.reduce((a, r) => a + r[k], 0) / bp.length;
   return (
     <div ref={ref}>
-      <div className="card-head" style={{ alignItems: 'center' }}>
+      <div className="surface-head" style={{ alignItems: 'center' }}>
         <h2>Blood pressure</h2>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           <span className="small muted">{bp.length} readings · {fmtDate(bp[0][0].slice(0, 10))} – {fmtDate(bp[bp.length - 1][0].slice(0, 10))} · average {Math.round(avg(1))}/{Math.round(avg(2))}</span>
-          <div className="seg" role="group" aria-label="View"><button aria-pressed={view === 'chart'} onClick={() => setView('chart')}>Chart</button><button aria-pressed={view === 'table'} onClick={() => setView('table')}>Table</button></div>
+          <div className="segmented" role="group" aria-label="View"><button aria-pressed={view === 'chart'} onClick={() => setView('chart')}>Chart</button><button aria-pressed={view === 'table'} onClick={() => setView('table')}>Table</button></div>
         </div>
       </div>
       {view === 'table' ? (
@@ -91,15 +141,15 @@ function BloodPressure({ bp }: { bp: HeartData['bp'] }) {
           {y.ticks(6).map(k => <g key={k}><line className="gridline" x1={L} x2={w} y1={y(k)} y2={y(k)} /><text x={L - 6} y={y(k)} dy="0.32em" textAnchor="end">{k}</text></g>)}
           {bp.map((r, i) => (
             <g key={i} opacity={hover && hover.i !== i ? 0.45 : 1}>
-              <line x1={x(ts[i])} x2={x(ts[i])} y1={y(r[1])} y2={y(r[2])} stroke="var(--s1)" strokeWidth={2} strokeLinecap="round" opacity={0.45} />
-              <circle cx={x(ts[i])} cy={y(r[1])} r={4} fill="var(--s1)" stroke="var(--surface)" strokeWidth={1.5} />
-              <circle cx={x(ts[i])} cy={y(r[2])} r={4} fill="var(--surface)" stroke="var(--s1)" strokeWidth={2} />
+              <line x1={x(ts[i])} x2={x(ts[i])} y1={y(r[1])} y2={y(r[2])} stroke="var(--c-heart)" strokeWidth={2} strokeLinecap="round" opacity={0.45} />
+              <circle cx={x(ts[i])} cy={y(r[1])} r={4} fill="var(--c-heart)" stroke="var(--surface)" strokeWidth={1.5} />
+              <circle cx={x(ts[i])} cy={y(r[2])} r={4} fill="var(--surface)" stroke="var(--c-heart)" strokeWidth={2} />
             </g>
           ))}
           <g transform={`translate(0,${H + 6})`}>{timeTicks(from, to, pw).map(k => <text key={k.t} x={x(k.t)} y={12} textAnchor="middle">{k.label}</text>)}</g>
         </svg>
       )}
-      {view === 'chart' && <div className="legend" style={{ margin: '6px 0 0' }}><span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="var(--s1)" /></svg>Upper (systolic)</span><span><svg width="12" height="12"><circle cx="6" cy="6" r="3.5" fill="var(--surface)" stroke="var(--s1)" strokeWidth="2" /></svg>Lower (diastolic)</span><span>mmHg</span></div>}
+      {view === 'chart' && <div className="legend" style={{ margin: '6px 0 0' }}><span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="var(--c-heart)" /></svg>Upper (systolic)</span><span><svg width="12" height="12"><circle cx="6" cy="6" r="3.5" fill="var(--surface)" stroke="var(--c-heart)" strokeWidth="2" /></svg>Lower (diastolic)</span><span>mmHg</span></div>}
       {hover && view === 'chart' && (
         <div className="tip" style={{ left: Math.min(hover.x + 14, innerWidth - 200), top: Math.min(hover.y + 16, innerHeight - 80) }}>
           <div className="t-date">{fmtDate(bp[hover.i][0].slice(0, 10))} · {bp[hover.i][0].slice(11, 16)}</div>
@@ -111,9 +161,9 @@ function BloodPressure({ bp }: { bp: HeartData['bp'] }) {
 }
 
 const MARK: Record<string, { label: string; color: string }> = {
-  'Sinus Rhythm': { label: 'Sinus rhythm', color: 'var(--s1)' }, 'High Heart Rate': { label: 'High heart rate', color: 'var(--s2)' }, 'Poor Recording': { label: 'Poor recording', color: 'var(--muted)' },
+  'Sinus Rhythm': { label: 'Sinus rhythm', color: 'var(--c-air)' }, 'High Heart Rate': { label: 'High heart rate', color: 'var(--c-heart)' }, 'Poor Recording': { label: 'Poor recording', color: 'var(--text-3)' },
 };
-const mark = (c: string | null) => MARK[c ?? ''] ?? { label: c ?? 'Not classified', color: 'var(--muted)' };
+const mark = (c: string | null) => MARK[c ?? ''] ?? { label: c ?? 'Not classified', color: 'var(--text-3)' };
 function Shape({ c, x, y, on }: { c: string | null; x: number; y: number; on?: boolean }) {
   const m = mark(c), s = on ? 6 : 4.5, st = { stroke: on ? 'var(--ink)' : 'var(--surface)', strokeWidth: on ? 2 : 1 };
   if (c === 'High Heart Rate') return <path d={`M${x},${y - s}L${x + s},${y + s * 0.8}L${x - s},${y + s * 0.8}Z`} fill={m.color} {...st} />;
@@ -134,8 +184,8 @@ function Ecgs({ ecgs }: { ecgs: Ecg[] }) {
   const nearest = (ev: React.MouseEvent<SVGSVGElement>) => { const r = ev.currentTarget.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top; let best: Ecg | null = null, d = 16; pts.forEach((e, i) => { const k = Math.hypot(x(ts[i]) - px, y(e.bpm!) - py); if (k < d) { d = k; best = e; } }); return best as Ecg | null; };
   const kinds = [...new Set(ecgs.map(e => e.classification))];
   return (
-    <section className="card">
-      <div className="card-head"><h2>ECG recordings</h2>
+    <section className="surface">
+      <div className="surface-head"><h2>ECG recordings</h2>
         <div className="legend" style={{ margin: 0 }}>{kinds.map(k => <span key={k}><svg width="14" height="14"><Shape c={k} x={7} y={7} /></svg>{mark(k).label} · {ecgs.filter(e => e.classification === k).length}</span>)}</div>
       </div>
       <div ref={ref}>
@@ -175,11 +225,11 @@ function Tracing({ id, list, onPick }: { id: number; list: Ecg[]; onPick: (id: n
   }, [ok, data, w, n]);
   return (
     <div style={{ marginTop: 14, borderTop: '1px solid var(--grid)', paddingTop: 12 }}>
-      <div className="card-head" style={{ alignItems: 'center' }}>
+      <div className="surface-head" style={{ alignItems: 'center' }}>
         <div>{ok ? <><b style={{ fontWeight: 650 }}>{fmtDate(data.date.slice(0, 10))} · {data.date.slice(11, 16)}</b><span className="small muted"> · {mark(data.classification).label}{data.bpm ? ` · ${data.bpm} bpm` : ''}{data.symptoms && !/^none$/i.test(data.symptoms) ? ` · ${data.symptoms}` : ''} · {data.lead}, {Math.round(data.samples.length / data.hz)} seconds</span></> : <span className="muted small">Loading…</span>}</div>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button className="btn" disabled={i <= 0} onClick={() => onPick(list[i - 1].id)} aria-label="Previous recording">←</button>
-          <button className="btn" disabled={i >= list.length - 1} onClick={() => onPick(list[i + 1].id)} aria-label="Next recording">→</button>
+          <button className="chipbtn" disabled={i <= 0} onClick={() => onPick(list[i - 1].id)} aria-label="Previous recording">←</button>
+          <button className="chipbtn" disabled={i >= list.length - 1} onClick={() => onPick(list[i + 1].id)} aria-label="Next recording">→</button>
         </div>
       </div>
       <div ref={ref}>
@@ -188,7 +238,7 @@ function Tracing({ id, list, onPick }: { id: number; list: Ecg[]; onPick: (id: n
             {Array.from({ length: n }, (_, r) => (
               <g key={r} transform={`translate(0,${r * RH})`}>
                 {Array.from({ length: ROW + 1 }, (_, s) => <line key={s} className="gridline" x1={(s / ROW) * w} x2={(s / ROW) * w} y1={4} y2={RH - 4} />)}
-                <path d={paths[r] ?? ''} fill="none" stroke="var(--s8)" strokeWidth={1.2} strokeLinejoin="round" />
+                <path d={paths[r] ?? ''} fill="none" stroke="var(--c-heart)" strokeWidth={1.2} strokeLinejoin="round" />
                 <text x={2} y={RH - 6}>{r * ROW} s</text>
               </g>
             ))}
@@ -210,7 +260,7 @@ function Workouts({ rows }: { rows: HeartData['workouts'] }) {
   const y = scaleLinear().domain([0, Math.ceil(max)]).range([H, 4]);
   return (
     <div ref={ref}>
-      <div className="card-head"><h2>Workouts by month</h2><div className="legend" style={{ margin: 0 }}>{acts.map((a, k) => <span key={a}><i className="swatch" style={{ background: ACT[k] }} />{words(a)}</span>)}</div></div>
+      <div className="surface-head"><h2>Workouts by month</h2><div className="legend" style={{ margin: 0 }}>{acts.map((a, k) => <span key={a}><i className="swatch" style={{ background: ACT[k] }} />{words(a)}</span>)}</div></div>
       {w > 0 && (
         <svg className="chart-svg" width={w} height={H + 20} role="img" aria-label="Hours of workouts each month, by activity" onMouseLeave={() => setHover(null)}>
           {y.ticks(4).map(k => <g key={k}><line className="gridline" x1={L} x2={w} y1={y(k)} y2={y(k)} /><text x={L - 6} y={y(k)} dy="0.32em" textAnchor="end">{k}h</text></g>)}
@@ -232,7 +282,7 @@ function Workouts({ rows }: { rows: HeartData['workouts'] }) {
           {acts.map((a, k) => data[hover.i].v[k] > 0 && <div key={a} className="t-row"><i style={{ width: 10, height: 10, borderRadius: 3, background: ACT[k] }} /><b>{fmtNum(data[hover.i].v[k], 1)} h</b><span>{words(a)}</span></div>)}
         </div>
       )}
-      <a className="btn" style={{ marginTop: 8 }} href={href('/compare', { m: 'apple:AppleExerciseTime,apple:StepCount,apple:VO2Max,apple:RestingHeartRate', r: 'all' })}>Chart activity against heart measures →</a>
+      <a className="chipbtn" style={{ marginTop: 8 }} href={href('/compare', { m: 'apple:AppleExerciseTime,apple:StepCount,apple:VO2Max,apple:RestingHeartRate', r: 'all' })}>Chart activity against heart measures →</a>
     </div>
   );
 }
