@@ -1,10 +1,10 @@
 // Builds the app's cache from a vault database: a metric catalogue and one summary row per metric per day.
 // The vault is only ever read. The cache lives outside the vault and is rebuilt when the vault file changes.
 import { DatabaseSync } from 'node:sqlite';
-import { APPLE_SKIP, CPAP_STR, appleInfo, type Metric } from './catalog.ts';
+import { APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
 
 type Row = Record<string, any>;
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 6;
 
 export function cacheIsCurrent(cache: DatabaseSync, stamp: string): boolean {
   try {
@@ -97,6 +97,84 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
       addDaily({ id: `cpap:${sig}`, label: info.label, group: 'Sleep apnea', unit: info.unit, kind: 'daily', agg: 'mean', source: 'CPAP machine daily summary', decimals: info.decimals },
         rows.map(r => ({ day: r.day, value: r.value * (info.scale ?? 1) })));
     }
+  }
+
+  // Google Fit. Fit files one reading under several sources, so each measure is taken from one of them and never added across.
+  const fit = (i: FitInfo, source: string): Metric => ({ id: `fit:${i.id}`, label: i.label + FIT_SUFFIX, group: i.group, unit: i.unit, kind: 'daily', agg: i.agg, source, decimals: i.decimals });
+  // Totals come from Fit's own daily summary: most steps and distance were counted by phone sensors whose readings an export does not include.
+  if (has('fit_daily')) {
+    const cols = new Map<string, Map<string, number>>();
+    for (const r of vault.prepare('SELECT day, metric, value FROM fit_daily ORDER BY day').all() as Row[]) (cols.get(r.metric) ?? cols.set(r.metric, new Map()).get(r.metric)!).set(r.day, r.value);
+    const done = new Set<string>();
+    for (const name of cols.keys()) {
+      if (FIT_DAILY_SKIP.test(name)) continue;
+      const tri = /^(Average|Min|Max) (.+?)(?: \((.+)\))?$/.exec(name), dur = /^(.+) duration \(ms\)$/.exec(name), plain = /^(.+?)(?: \((.+)\))?$/.exec(name)!;
+      const base = tri ? tri[2] : plain[1];
+      if (done.has(base)) continue;
+      done.add(base);
+      const info: FitInfo = FIT_DAILY[base] ?? (dur
+        ? { id: dur[1].toLowerCase().replace(/\W+/g, '_') + '_time', label: `${dur[1]} time`, group: 'Activity', unit: 'min', agg: 'sum', decimals: 0, scale: 1 / 60000 }
+        : { id: base.toLowerCase().replace(/\W+/g, '_'), label: base[0].toUpperCase() + base.slice(1), group: 'Other', unit: (tri ? tri[3] : plain[2]) ?? '', agg: tri ? 'mean' : 'sum', decimals: 1 });
+      const s = info.scale ?? 1, unit = tri?.[3] ? ` (${tri[3]})` : '';
+      const mid = tri ? cols.get(`Average ${base}${unit}`) : cols.get(name), lo = tri ? cols.get(`Min ${base}${unit}`) : undefined, hi = tri ? cols.get(`Max ${base}${unit}`) : undefined;
+      if (!mid || ![...mid.values()].some(x => x !== 0)) continue;   // a column that is zero every day has nothing to chart
+      addDaily(fit(info, 'Google Fit daily summary'), [...mid].map(([day, value]) => ({ day, value: value * s, lo: lo?.has(day) ? lo.get(day)! * s : null, hi: hi?.has(day) ? hi.get(day)! * s : null })));
+    }
+  }
+  // Heart and body measures come from the readings each app sent (stream 'raw'), which Fit's merged copies repeat.
+  if (has('fit_samples')) {
+    for (const i of FIT_READINGS) {
+      const v = i.value ?? 'v1', s = i.scale ?? 1;
+      const rows = vault.prepare(`SELECT substr(start,1,10) AS day, avg(${v}) AS value, min(${v}) AS lo, max(${v}) AS hi, count(*) AS n FROM fit_samples
+          WHERE data_type=? AND stream='raw' AND ${v} IS NOT NULL GROUP BY day ORDER BY day`).all(i.type) as Row[];
+      addDaily(fit(i, 'Readings sent to Google Fit'), rows.map(r => ({ day: r.day, value: r.value * s, lo: r.lo * s, hi: r.hi * s, n: r.n })));
+    }
+    // resting heart rate is worked out by Fit itself, so it only exists as one of Fit's own sources
+    if (has('fit_sources')) {
+      const rows = vault.prepare(`SELECT substr(start,1,10) AS day, avg(v1) AS value, min(v1) AS lo, max(v1) AS hi, count(*) AS n FROM fit_samples
+          WHERE data_type='heart_rate.bpm' AND source_id IN (SELECT id FROM fit_sources WHERE detail LIKE 'resting_heart_rate%') AND v1 IS NOT NULL GROUP BY day ORDER BY day`).all() as Row[];
+      addDaily(fit({ id: 'resting_heart_rate', label: 'Resting heart rate', group: 'Heart', unit: 'bpm', agg: 'mean', decimals: 0 }, 'Worked out by Google Fit'), rows.map(r => ({ day: r.day, value: r.value, lo: r.lo, hi: r.hi, n: r.n })));
+    }
+    // Sleep, per night (dated by the evening it starts). An app can send the same night more than once as it revises the stages, and Fit keeps
+    // every version, overlapping. So each moment of the night takes its stage from the version sent last, and no minute is counted twice.
+    // When two apps recorded the same night, the one with more sleep is used.
+    const versioned = !!(vault.prepare('PRAGMA table_info(fit_samples)').all() as Row[]).find(c => c.name === 'modified_ms');
+    const segs = new Map<string, Map<string, { a: number; b: number; stage: number; v: number }[]>>();
+    (vault.prepare(`SELECT origin, CAST(v1 AS INTEGER) AS stage, start, start_utc AS a, end_utc AS b, ${versioned ? 'modified_ms' : 'rowid'} AS v FROM fit_samples
+        WHERE data_type='sleep.segment' AND stream='raw' AND end_utc > start_utc`).all() as Row[]).forEach(r => {
+      const night = new Date(Date.parse(r.start.replace(' ', 'T') + 'Z') - 12 * 3600e3).toISOString().slice(0, 10);
+      const byApp = segs.get(night) ?? segs.set(night, new Map()).get(night)!;
+      (byApp.get(r.origin) ?? byApp.set(r.origin, []).get(r.origin)!).push({ a: r.a, b: r.b, stage: r.stage, v: Number(r.v) });
+    });
+    const nights = new Map<string, Map<string, Record<string, number>>>();
+    for (const [night, byApp] of segs) {
+      const out = new Map<string, Record<string, number>>(); nights.set(night, out);
+      for (const [app, list] of byApp) {
+        const cuts = [...new Set(list.flatMap(x => [x.a, x.b]))].sort((x, y) => x - y), acc: Record<string, number> = {};
+        for (let i = 0; i + 1 < cuts.length; i++) {
+          let top: { stage: number; v: number } | null = null;
+          for (const x of list) if (x.a <= cuts[i] && x.b >= cuts[i + 1] && (!top || x.v > top.v)) top = x;
+          if (top) acc[top.stage] = (acc[top.stage] ?? 0) + (cuts[i + 1] - cuts[i]) / 60;
+        }
+        out.set(app, acc);
+      }
+    }
+    // Fit's stages: 1 awake, 2 asleep (no stage), 3 out of bed, 4 light, 5 deep, 6 REM
+    const out: Record<string, { day: string; value: number }[]> = { asleep: [], light: [], deep: [], rem: [], awake: [] };
+    for (const day of [...nights.keys()].sort()) {
+      let best: Record<string, number> | null = null, most = 0;
+      for (const acc of nights.get(day)!.values()) { const asleep = (acc[2] ?? 0) + (acc[4] ?? 0) + (acc[5] ?? 0) + (acc[6] ?? 0); if (asleep > most) { most = asleep; best = acc; } }
+      if (!best || most < 60) continue;
+      out.asleep.push({ day, value: most / 60 });
+      for (const [stage, key] of [[4, 'light'], [5, 'deep'], [6, 'rem']] as const) if (best[stage] != null) out[key].push({ day, value: best[stage] / 60 });
+      if (best[1] != null) out.awake.push({ day, value: best[1] });
+    }
+    const sl = (id: string, label: string, unit: string, decimals: number): FitInfo => ({ id: `sleep_${id}`, label, group: 'Sleep', unit, agg: 'sum', decimals });
+    addDaily(fit(sl('asleep', 'Time asleep', 'h', 1), 'Sleep sent to Google Fit'), out.asleep);
+    addDaily(fit(sl('light', 'Light sleep', 'h', 1), 'Sleep sent to Google Fit'), out.light);
+    addDaily(fit(sl('deep', 'Deep sleep', 'h', 1), 'Sleep sent to Google Fit'), out.deep);
+    addDaily(fit(sl('rem', 'REM sleep', 'h', 1), 'Sleep sent to Google Fit'), out.rem);
+    addDaily(fit(sl('awake', 'Awake during the night', 'min', 0), 'Sleep sent to Google Fit'), out.awake);
   }
 
   // Lab results: every numeric value, kept as individual points with the range printed on its report.

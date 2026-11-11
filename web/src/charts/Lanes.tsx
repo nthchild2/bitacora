@@ -94,6 +94,8 @@ function LaneView({ lane, x, pw, smoothing, showRange, from, to, handlers, overl
   const isPts = s.kind === 'points';
   const vals: number[] = [];
   for (const q of (smoothing > 1 && !isPts ? visLine : vis)) vals.push(q.v);
+  // with an average drawn, the scale follows the average; a reading the average does not reach (one on its own, far from the others) still has to fit
+  if (smoothing > 1 && !isPts) { const reached = new Set(visLine.map(q => q.t)); for (const q of vis) if (!reached.has(q.t)) vals.push(q.v); }
   if (isPts) for (const q of vis) { if (q.lo != null) vals.push(q.lo); if (q.hi != null) vals.push(q.hi); }
   if (!isPts && showRange) for (const q of vis) { if (q.lo != null) vals.push(q.lo); if (q.hi != null) vals.push(q.hi); }
   let lo = Math.min(...vals), hi = Math.max(...vals);

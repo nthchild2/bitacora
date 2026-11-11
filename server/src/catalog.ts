@@ -84,3 +84,34 @@ export const CPAP_STR: Record<string, { label: string; unit: string; decimals: n
   'OAI': { label: 'Obstructive apnea index', unit: 'events/h', decimals: 1 },
   'HI': { label: 'Hypopnea index', unit: 'events/h', decimals: 1 },
 };
+
+// Google Fit. A person's Fit data sits beside the same measures from other sources, so every label says where it is from.
+export const FIT_SUFFIX = ' · Google Fit';
+export interface FitInfo { id: string; label: string; group: string; unit: string; agg: Agg; decimals: number; scale?: number }
+
+// Columns of Fit's own daily summary, by the name Fit gives them once "Average", "Min", "Max" and the unit are taken off.
+// Columns not listed still appear: "<activity> duration" as time spent, anything else under its own name.
+export const FIT_DAILY: Record<string, FitInfo> = {
+  'Step count': { id: 'steps', label: 'Steps', group: 'Activity', unit: 'steps', agg: 'sum', decimals: 0 },
+  'Distance': { id: 'distance', label: 'Distance', group: 'Activity', unit: 'km', agg: 'sum', decimals: 1, scale: 0.001 },
+  'Calories': { id: 'calories', label: 'Energy burned, resting and active', group: 'Activity', unit: 'kcal', agg: 'sum', decimals: 0 },
+  'Move Minutes count': { id: 'move_minutes', label: 'Move minutes', group: 'Activity', unit: 'min', agg: 'sum', decimals: 0 },
+  'Heart Points': { id: 'heart_points', label: 'Heart Points', group: 'Activity', unit: 'points', agg: 'sum', decimals: 0 },
+  'Heart Minutes': { id: 'heart_minutes', label: 'Heart minutes', group: 'Activity', unit: 'min', agg: 'sum', decimals: 0 },
+  'speed': { id: 'speed', label: 'Speed while moving', group: 'Activity', unit: 'km/h', agg: 'mean', decimals: 1, scale: 3.6 },
+};
+// Measured again from each app's original readings (below), so the summary's copy of them is not used; and where a day went is not a measure.
+export const FIT_DAILY_SKIP = /heart rate|oxygen saturation|weight|blood pressure|latitude|longitude/i;
+
+// Measures taken from the readings each app sent to Fit: data type, which value of the reading, and how to show it.
+export const FIT_READINGS: (FitInfo & { type: string; value?: 'v1' | 'v2' })[] = [
+  { type: 'heart_rate.bpm', id: 'heart_rate', label: 'Heart rate', group: 'Heart', unit: 'bpm', agg: 'mean', decimals: 0 },
+  { type: 'blood_pressure', id: 'bp_systolic', label: 'Blood pressure, systolic', group: 'Heart', unit: 'mmHg', agg: 'mean', decimals: 0 },
+  { type: 'blood_pressure', value: 'v2', id: 'bp_diastolic', label: 'Blood pressure, diastolic', group: 'Heart', unit: 'mmHg', agg: 'mean', decimals: 0 },
+  { type: 'oxygen_saturation', id: 'oxygen_saturation', label: 'Blood oxygen', group: 'Respiratory', unit: '%', agg: 'mean', decimals: 1 },
+  { type: 'weight', id: 'weight', label: 'Weight', group: 'Body', unit: 'kg', agg: 'mean', decimals: 1 },
+  { type: 'body.fat.percentage', id: 'body_fat', label: 'Body fat', group: 'Body', unit: '%', agg: 'mean', decimals: 1 },
+  { type: 'height', id: 'height', label: 'Height', group: 'Body', unit: 'cm', agg: 'mean', decimals: 0, scale: 100 },
+  { type: 'calories.bmr', id: 'bmr', label: 'Resting energy rate', group: 'Body', unit: 'kcal/day', agg: 'mean', decimals: 0 },
+  { type: 'cycling.pedaling.cadence', id: 'cycling_cadence', label: 'Cycling cadence', group: 'Activity', unit: 'rpm', agg: 'mean', decimals: 0 },
+];

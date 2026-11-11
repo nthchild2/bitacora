@@ -79,7 +79,7 @@ export const routes: Record<string, Handler> = {
   '/api/insights': v => insights(v),
   '/api/visit': v => visit(v),
   '/api/workouts': v => workouts(v),
-  '/api/workout': (v, q) => workout(v, Number(q.get('id'))),
+  '/api/workout': (v, q) => workout(v, q.get('id') ?? ''),
   '/api/data': v => dataTables(v),
   '/api/data/rows': (v, q) => dataRows(v, q),
 
