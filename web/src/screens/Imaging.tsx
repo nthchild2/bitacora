@@ -24,7 +24,7 @@ export function Imaging() {
       <div className="page-head">
         <div>
           <h1>Imaging</h1>
-          <p>Your scans as preview images, with your radiologists' reports alongside. Previews are reduced to 640 pixels and long series are thinned, so use the original files for any medical decision.</p>
+          <p>Previews, reduced to 640 pixels with long series thinned. The original files hold the full detail.</p>
         </div>
       </div>
       {data.studies.length > 0 && <Viewer data={data} />}

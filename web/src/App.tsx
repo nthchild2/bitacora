@@ -33,20 +33,13 @@ const I = {
 };
 const Icon = ({ k }: { k: keyof typeof I }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden>{I[k]}</svg>;
 
-const NAV: { path: string; label: string; icon: keyof typeof I; ready: boolean }[] = [
-  { path: '/today', label: 'Today', icon: 'today', ready: true },
-  { path: '/summary', label: 'Summary', icon: 'person', ready: true },
-  { path: '/compare', label: 'Compare', icon: 'compare', ready: true },
-  { path: '/labs', label: 'Labs', icon: 'labs', ready: true },
-  { path: '/timeline', label: 'Timeline', icon: 'timeline', ready: true },
-  { path: '/medications', label: 'Medications', icon: 'meds', ready: true },
-  { path: '/sleep', label: 'Sleep', icon: 'sleep', ready: true },
-  { path: '/heart', label: 'Heart', icon: 'heart', ready: true },
-  { path: '/insights', label: 'Insights', icon: 'insights', ready: true },
-  { path: '/imaging', label: 'Imaging', icon: 'imaging', ready: true },
-  { path: '/records', label: 'Documents', icon: 'records', ready: true },
-  { path: '/visit', label: 'Visit prep', icon: 'visit', ready: true },
+const NAV: { label: string | null; items: { path: string; label: string; icon: keyof typeof I }[] }[] = [
+  { label: null, items: [{ path: '/today', label: 'Today', icon: 'today' }, { path: '/summary', label: 'Summary', icon: 'person' }] },
+  { label: 'Explore', items: [{ path: '/compare', label: 'Compare', icon: 'compare' }, { path: '/timeline', label: 'Timeline', icon: 'timeline' }, { path: '/insights', label: 'Insights', icon: 'insights' }] },
+  { label: 'Health', items: [{ path: '/labs', label: 'Labs', icon: 'labs' }, { path: '/medications', label: 'Medications', icon: 'meds' }, { path: '/sleep', label: 'Sleep', icon: 'sleep' }, { path: '/heart', label: 'Heart', icon: 'heart' }, { path: '/imaging', label: 'Imaging', icon: 'imaging' }] },
+  { label: 'Records', items: [{ path: '/records', label: 'Documents', icon: 'records' }, { path: '/visit', label: 'Visit prep', icon: 'visit' }] },
 ];
+const PATHS = NAV.flatMap(g => g.items.map(n => n.path));
 
 function useTheme(): [string, () => void] {
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem('theme') ?? 'system'; } catch { return 'system'; } });
@@ -65,15 +58,18 @@ export function App() {
   return (
     <div className="app">
       <aside className="side">
-        <div className="brand"><span className="brand-mark">B</span>Bitácora</div>
+        <a className="brand" href={href('/today')}><span className="brand-mark">B</span>Bitácora</a>
         <nav className="nav" aria-label="Sections">
-          {NAV.filter(n => n.ready).map(n => <a key={n.path} href={href(n.path)} aria-current={route.path === n.path ? 'page' : undefined}><Icon k={n.icon} />{n.label}</a>)}
-          {NAV.some(n => !n.ready) && <div className="nav-label">Coming next</div>}
-          {NAV.filter(n => !n.ready).map(n => <span key={n.path} className="nav-a soon" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', color: 'var(--muted)', fontSize: 14 }}><Icon k={n.icon} />{n.label}</span>)}
+          {NAV.map((g, k) => (
+            <div key={k} className="nav" role="group" aria-label={g.label ?? 'Overview'}>
+              {g.label && <div className="nav-label">{g.label}</div>}
+              {g.items.map(n => <a key={n.path} href={href(n.path)} aria-current={route.path === n.path ? 'page' : undefined}><Icon k={n.icon} />{n.label}</a>)}
+            </div>
+          ))}
         </nav>
         <div className="side-foot">
-          {name && <div><b style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{name}</b><br />Data to {overview && fmtDate(overview.today)}</div>}
-          <button className="btn" onClick={cycleTheme} style={{ alignSelf: 'flex-start' }}><Icon k="sun" />Theme: {theme}</button>
+          <div style={{ minWidth: 0 }}>{name && <b style={{ color: 'var(--ink-2)', fontWeight: 600, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</b>}{overview && <>Data to {fmtDate(overview.today)}</>}</div>
+          <button className="btn ghost theme-btn" onClick={cycleTheme} title={`Theme: ${theme}`} aria-label={`Theme: ${theme}. Change theme`}><Icon k="sun" /></button>
         </div>
       </aside>
       <main className="main">
@@ -82,7 +78,7 @@ export function App() {
         {overview && route.path === '/compare' && <Compare route={route} overview={overview} />}
         {overview && route.path === '/labs' && <Labs overview={overview} />}
         {overview && route.path === '/imaging' && <Imaging />}
-        {overview && route.path === '/timeline' && <Timeline />}
+        {overview && route.path === '/timeline' && <Timeline route={route} />}
         {overview && route.path === '/summary' && <Summary />}
         {overview && route.path === '/medications' && <Medications route={route} />}
         {overview && route.path === '/sleep' && <Sleep route={route} overview={overview} />}
@@ -90,7 +86,7 @@ export function App() {
         {overview && route.path === '/insights' && <Insights route={route} />}
         {overview && route.path === '/visit' && <Visit route={route} />}
         {overview && route.path === '/records' && <Records route={route} overview={overview} />}
-        {overview && !['/today', '/summary', '/compare', '/labs', '/imaging', '/timeline', '/medications', '/sleep', '/heart', '/insights', '/visit', '/records'].includes(route.path) && <div className="page"><h1>Not built yet</h1><p className="muted">This screen is next on the list.</p></div>}
+        {overview && !PATHS.includes(route.path) && <div className="page"><h1>Not found</h1><p className="muted">There is no screen at this address.</p></div>}
       </main>
       <DocPanel />
     </div>

@@ -62,12 +62,12 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
       <Tiles ids={['sleep:asleep', 'sleep:deep', 'cpap:hours', 'cpap:ahi']} today={overview.today} />
 
       <section className="card">
-        <div className="facts">{facts.map(([l, v, s]) => <div key={l}><span className="small muted">{l}</span><b>{v}</b><span className="small muted">{s}</span></div>)}</div>
+        <div className="statline">{facts.map(([l, v, s]) => <div key={l}><span className="small muted">{l}</span><b>{v}</b><span className="small muted">{s}</span></div>)}</div>
       </section>
 
       <section className="card">
         <div className="card-head"><h2>Every night</h2>
-          <div className="rx-legend" style={{ margin: 0 }}><span><i className="key" style={{ background: 'var(--axis)' }} />Asleep</span><span><i className="key" style={{ background: 'var(--s1)' }} />Mask on</span></div>
+          <div className="legend" style={{ margin: 0 }}><span><i className="swatch" style={{ background: 'var(--axis)' }} />Asleep</span><span><i className="swatch" style={{ background: 'var(--s1)' }} />Mask on</span></div>
         </div>
         <NightsChart nights={nights} picked={picked} onPick={d => set({ n: d })} from={nights.length ? t(nights[0].d) : today - 30 * DAY} to={today} />
       </section>
@@ -120,7 +120,7 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
   );
 }
 
-const Legend = ({ items }: { items: string[][] }) => <div className="rx-legend" style={{ margin: 0 }}>{items.map(([l, c]) => <span key={l}><i className="key" style={{ background: c }} />{l}</span>)}</div>;
+const Legend = ({ items }: { items: string[][] }) => <div className="legend" style={{ margin: 0 }}>{items.map(([l, c]) => <span key={l}><i className="swatch" style={{ background: c }} />{l}</span>)}</div>;
 
 /** One column per night with the clock running down: grey is sleep, blue is the mask. */
 function NightsChart({ nights, picked, onPick, from, to }: { nights: Night[]; picked: string | null; onPick: (d: string) => void; from: number; to: number }) {

@@ -222,7 +222,7 @@ function History({ data, route }: { data: MedsData; route: Route }) {
         </div>
       ) : (
         <>
-          <div className="rx-legend" aria-label="How to read the chart">
+          <div className="legend" aria-label="How to read the chart">
             <span><i className="rx-key bar" />Documented or measured</span>
             <span><i className="rx-key bar said" />You said</span>
             <span><i className="rx-key dot" />One-off</span>
@@ -303,7 +303,7 @@ function EffectsTable({ areas, rows }: { areas: string[]; rows: EffectRow[] }) {
     <section className="card">
       <div className="card-head">
         <h2>Effects you reported</h2>
-        <div className="rx-legend" style={{ margin: 0 }}>
+        <div className="legend" style={{ margin: 0 }}>
           {(Object.keys(GLYPH) as Effect[]).map(e => <span key={e} className={`rx-fx ${e}`}><i aria-hidden>{GLYPH[e]}</i>{WORD[e]}</span>)}
         </div>
       </div>

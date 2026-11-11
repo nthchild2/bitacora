@@ -62,7 +62,7 @@ function Movers({ movers, against, onAgainst }: { movers: Mover[]; against: 'pri
       <div className="card-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <h2>What changed in the last 90 days</h2>
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div className="rx-legend" style={{ margin: 0 }}><span><i className="key" style={{ background: DOWN }} />Lower</span><span><i className="key" style={{ background: UP }} />Higher</span></div>
+          <div className="legend" style={{ margin: 0 }}><span><i className="swatch" style={{ background: DOWN }} />Lower</span><span><i className="swatch" style={{ background: UP }} />Higher</span></div>
           <div className="seg" role="group" aria-label="Compared with"><button aria-pressed={against === 'prior'} onClick={() => onAgainst('prior')}>Against the 90 days before</button><button aria-pressed={against === 'year'} onClick={() => onAgainst('year')}>Against a year ago</button></div>
         </div>
       </div>
@@ -93,7 +93,7 @@ function Links({ links, pair, onPair }: { links: InsightsData['links']; pair: st
   return (
     <section className="card">
       <div className="card-head" style={{ alignItems: 'center', flexWrap: 'wrap' }}><h2>Measures that move together, day to day</h2>
-        <div className="rx-legend" style={{ margin: 0 }}><span>Opposite</span><span style={{ width: 120, height: 10, borderRadius: 4, background: `linear-gradient(90deg, ${shade(-0.6)}, var(--div-mid), ${shade(0.6)})` }} /><span>Together</span></div>
+        <div className="legend" style={{ margin: 0 }}><span>Opposite</span><span style={{ width: 120, height: 10, borderRadius: 4, background: `linear-gradient(90deg, ${shade(-0.6)}, var(--div-mid), ${shade(0.6)})` }} /><span>Together</span></div>
       </div>
       <div className="grid lk">
         <div className="table-wrap">

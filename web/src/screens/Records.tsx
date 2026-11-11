@@ -18,7 +18,6 @@ export function Records({ route, overview }: { route: Route; overview: Overview 
       <div className="page-head">
         <div>
           <h1>Documents</h1>
-          <p>Every report, note and form in your records, and where your data comes from.</p>
         </div>
       </div>
       <div className="seg" role="tablist" aria-label="Document sections" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>

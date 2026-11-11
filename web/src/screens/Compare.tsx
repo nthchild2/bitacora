@@ -73,7 +73,6 @@ export function Compare({ route, overview }: { route: Route; overview: Overview 
       <div className="page-head">
         <div>
           <h1>Compare</h1>
-          <p>Any measures on one time axis, with what you were taking at the time. Drag across a chart to zoom in, double-click to zoom out.</p>
         </div>
       </div>
       <div className="toolbar">

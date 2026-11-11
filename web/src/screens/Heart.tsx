@@ -42,7 +42,7 @@ function HourGrid({ rows }: { rows: HeartData['hourly'] }) {
   return (
     <div ref={ref}>
       <div className="card-head"><h2>Heart rate by hour and month</h2>
-        <div className="rx-legend" style={{ margin: 0 }}><span>{Math.round(lo)} bpm</span><span style={{ width: 120, height: 10, borderRadius: 4, background: `linear-gradient(90deg, ${shade(lo)}, ${shade(hi)})` }} /><span>{Math.round(hi)} bpm</span></div>
+        <div className="legend" style={{ margin: 0 }}><span>{Math.round(lo)} bpm</span><span style={{ width: 120, height: 10, borderRadius: 4, background: `linear-gradient(90deg, ${shade(lo)}, ${shade(hi)})` }} /><span>{Math.round(hi)} bpm</span></div>
       </div>
       {w > 0 && (
         <svg className="chart-svg" width={w} height={24 * CH + 20} role="img" aria-label="Average heart rate for each hour of the day, by month" onMouseLeave={() => setHover(null)}
@@ -99,7 +99,7 @@ function BloodPressure({ bp }: { bp: HeartData['bp'] }) {
           <g transform={`translate(0,${H + 6})`}>{timeTicks(from, to, pw).map(k => <text key={k.t} x={x(k.t)} y={12} textAnchor="middle">{k.label}</text>)}</g>
         </svg>
       )}
-      {view === 'chart' && <div className="rx-legend" style={{ margin: '6px 0 0' }}><span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="var(--s1)" /></svg>Upper (systolic)</span><span><svg width="12" height="12"><circle cx="6" cy="6" r="3.5" fill="var(--surface)" stroke="var(--s1)" strokeWidth="2" /></svg>Lower (diastolic)</span><span>mmHg</span></div>}
+      {view === 'chart' && <div className="legend" style={{ margin: '6px 0 0' }}><span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="var(--s1)" /></svg>Upper (systolic)</span><span><svg width="12" height="12"><circle cx="6" cy="6" r="3.5" fill="var(--surface)" stroke="var(--s1)" strokeWidth="2" /></svg>Lower (diastolic)</span><span>mmHg</span></div>}
       {hover && view === 'chart' && (
         <div className="tip" style={{ left: Math.min(hover.x + 14, innerWidth - 200), top: Math.min(hover.y + 16, innerHeight - 80) }}>
           <div className="t-date">{fmtDate(bp[hover.i][0].slice(0, 10))} · {bp[hover.i][0].slice(11, 16)}</div>
@@ -136,7 +136,7 @@ function Ecgs({ ecgs }: { ecgs: Ecg[] }) {
   return (
     <section className="card">
       <div className="card-head"><h2>ECG recordings</h2>
-        <div className="rx-legend" style={{ margin: 0 }}>{kinds.map(k => <span key={k}><svg width="14" height="14"><Shape c={k} x={7} y={7} /></svg>{mark(k).label} · {ecgs.filter(e => e.classification === k).length}</span>)}</div>
+        <div className="legend" style={{ margin: 0 }}>{kinds.map(k => <span key={k}><svg width="14" height="14"><Shape c={k} x={7} y={7} /></svg>{mark(k).label} · {ecgs.filter(e => e.classification === k).length}</span>)}</div>
       </div>
       <div ref={ref}>
         {w > 0 && (
@@ -210,7 +210,7 @@ function Workouts({ rows }: { rows: HeartData['workouts'] }) {
   const y = scaleLinear().domain([0, Math.ceil(max)]).range([H, 4]);
   return (
     <div ref={ref}>
-      <div className="card-head"><h2>Workouts by month</h2><div className="rx-legend" style={{ margin: 0 }}>{acts.map((a, k) => <span key={a}><i className="key" style={{ background: ACT[k] }} />{words(a)}</span>)}</div></div>
+      <div className="card-head"><h2>Workouts by month</h2><div className="legend" style={{ margin: 0 }}>{acts.map((a, k) => <span key={a}><i className="swatch" style={{ background: ACT[k] }} />{words(a)}</span>)}</div></div>
       {w > 0 && (
         <svg className="chart-svg" width={w} height={H + 20} role="img" aria-label="Hours of workouts each month, by activity" onMouseLeave={() => setHover(null)}>
           {y.ticks(4).map(k => <g key={k}><line className="gridline" x1={L} x2={w} y1={y(k)} y2={y(k)} /><text x={L - 6} y={y(k)} dy="0.32em" textAnchor="end">{k}h</text></g>)}
