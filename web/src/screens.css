@@ -433,3 +433,58 @@ a.labgrid:hover .labname b { text-decoration: underline; text-underline-offset: 
   .data-head > :nth-child(n+3), .data-row > :nth-child(n+3) { display: none; }
   .datatable { max-height: none; }
 }
+
+/* ── workouts: the list, and one workout with its route ── */
+/* the movement and altitude hues, deepened towards the text colour so thin lines keep 3:1 against a light card */
+.wk-cols { --wk-move: color-mix(in srgb, var(--c-move) 80%, var(--text)); --wk-alt: color-mix(in srgb, var(--c-body) 80%, var(--text)); display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.wk-list { padding: 10px 10px 12px; max-height: calc(100vh - 40px); overflow: auto; position: sticky; top: 20px; }
+.wk-list h3 { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); margin: 14px 10px 6px; }
+.wk-list > div:first-child h3 { margin-top: 6px; }
+.wk-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 7px 10px; border: 0; border-radius: 14px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.wk-row:hover { background: var(--fill); }
+.wk-row[aria-pressed="true"] { background: var(--brand-wash); box-shadow: inset 0 0 0 1.5px var(--brand); }
+.wk-row b { display: block; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-row span span { font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+.wk-row .r { text-align: right; font-variant-numeric: tabular-nums; }
+.wk-thumb { width: 44px; height: 44px; border-radius: 12px; background: var(--fill); flex: none; }
+.wk-thumb polyline { fill: none; stroke: var(--wk-move); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.wk-thumb circle { fill: var(--text-3); opacity: 0.5; }
+.wk-detail { display: flex; flex-direction: column; gap: 20px; }
+.wk-detail .surface-head { margin-bottom: 0; align-items: flex-start; }
+.wk-detail .surface-head h2 { font-size: 26px; letter-spacing: -0.02em; margin-top: 8px; }
+.wk-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 16px 22px; }
+.wk-figs > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wk-figs span { font-size: 12.5px; color: var(--text-3); }
+.wk-figs b { font-family: var(--display); font-size: 26px; font-weight: var(--num-w); letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wk-figs small { font-size: 12px; color: var(--text-3); }
+.wk-map { border-radius: 20px; background: var(--fill); padding: 0 0 12px; overflow: hidden; }
+.wk-map svg { display: block; }
+.wk-map .under { fill: none; stroke: var(--card-solid); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+.wk-map .line { fill: none; stroke: var(--wk-move); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.wk-map .start { fill: var(--wk-move); stroke: var(--card-solid); stroke-width: 2.5; }
+.wk-map .end { fill: var(--card-solid); stroke: var(--text); stroke-width: 2.5; }
+.wk-map .here { fill: var(--brand); stroke: var(--card-solid); stroke-width: 3; }
+.wk-map .bar, .wk-map .north { fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.wk-map text { font-size: 11.5px; fill: var(--text-2); font-weight: 600; }
+.wk-map .legend { margin: 0; padding: 0 18px; }
+.wk-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.wk-dot.start { background: var(--wk-move); }
+.wk-dot.end { box-shadow: inset 0 0 0 2.5px var(--text); }
+.wk-lanes { display: flex; flex-direction: column; gap: 6px; touch-action: pan-y; }
+.wk-lane-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; height: 18px; }
+.wk-lane-head b { font-weight: 650; }
+.wk-lane-head b::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; background: var(--c); margin-right: 7px; }
+.wk-lane-head span { color: var(--text-3); font-size: 12.5px; }
+.wk-lane-head em { font-style: normal; margin-left: auto; margin-right: 46px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.wk-lane svg { margin-top: -18px; display: block; }
+.wk-cursor { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.wk-at { fill: var(--text); font-weight: 700; paint-order: stroke; stroke: var(--card-solid); stroke-width: 5px; }
+.wk-zones h3, .wk-more h3 { font-size: 13px; font-weight: 650; margin: 0 0 10px; }
+.wk-zonebar { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; }
+.wk-zonebar i { display: block; min-width: 3px; }
+.wk-zonerows { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px 24px; margin-top: 12px; font-size: 13px; }
+.wk-zonerows > div { display: grid; grid-template-columns: 12px auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.wk-zonerows b { font-weight: 650; }
+.wk-zonerows span { color: var(--text-2); }
+.wk-more h3 { margin: 18px 0 8px; }
+@media (max-width: 980px) { .wk-cols { grid-template-columns: 1fr; } .wk-list { position: static; max-height: 320px; } }

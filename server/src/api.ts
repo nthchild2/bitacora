@@ -7,6 +7,7 @@ import { heart, ecg } from './heart.ts';
 import { insights } from './insights.ts';
 import { visit } from './visit.ts';
 import { dataTables, dataRows } from './data.ts';
+import { workouts, workout } from './workouts.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
@@ -77,6 +78,8 @@ export const routes: Record<string, Handler> = {
   '/api/ecg': (v, q) => ecg(v, Number(q.get('id'))),
   '/api/insights': v => insights(v),
   '/api/visit': v => visit(v),
+  '/api/workouts': v => workouts(v),
+  '/api/workout': (v, q) => workout(v, Number(q.get('id'))),
   '/api/data': v => dataTables(v),
   '/api/data/rows': (v, q) => dataRows(v, q),
 
