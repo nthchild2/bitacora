@@ -1,10 +1,10 @@
 // Builds the app's cache from a vault database: a metric catalogue and one summary row per metric per day.
 // The vault is only ever read. The cache lives outside the vault and is rebuilt when the vault file changes.
 import { DatabaseSync } from 'node:sqlite';
-import { APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
+import { APPLE_DETAILS, APPLE_EVENTS, APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
 
 type Row = Record<string, any>;
-const CACHE_VERSION = 6;
+const CACHE_VERSION = 7;
 
 export function cacheIsCurrent(cache: DatabaseSync, stamp: string): boolean {
   try {
@@ -50,6 +50,19 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
         : (vault.prepare(`SELECT substr(start,1,10) AS day, avg(value) AS value, min(value) AS lo, max(value) AS hi, count(*) AS n FROM records
               WHERE type=? AND unit=? AND value IS NOT NULL AND corr_id IS NULL GROUP BY day ORDER BY day`).all(type, unit) as Row[]);
       addDaily(m, rows.map(r => ({ day: r.day, value: r.value * s, lo: r.lo == null ? null : r.lo * s, hi: r.hi == null ? null : r.hi * s, n: r.n })));
+    }
+    // Records that mark something happening and carry no number (an hour stood, a hand wash, a sound alert): how many a day, or how many minutes.
+    for (const { type } of vault.prepare(`SELECT type FROM records WHERE type NOT LIKE 'SleepAnalysis%' GROUP BY type HAVING count(value) = 0`).all() as Row[]) {
+      const e = APPLE_EVENTS[type] ?? { label: appleInfo(type, '').label, group: 'Other', unit: 'times', how: 'count' as const };
+      const rows = vault.prepare(`SELECT substr(start,1,10) AS day, ${e.how === 'minutes' ? 'sum(end_utc - start_utc) / 60.0' : 'count(*)'} AS value, count(*) AS n FROM records
+          WHERE type=? ${e.only ? 'AND value_text=?' : ''} GROUP BY day ORDER BY day`).all(...(e.only ? [type, e.only] : [type])) as Row[];
+      addDaily({ id: `apple:${type}`, label: e.label, group: e.group, unit: e.unit, kind: 'daily', agg: 'sum', source: 'Apple Health', decimals: 0 }, rows.map(r => ({ day: r.day, value: r.value, n: r.n })));
+    }
+    // Numbers a reading carries beside its own value: the air pressure when blood oxygen was read, the brightest light met outdoors.
+    if (has('record_meta')) for (const d of APPLE_DETAILS) {
+      const rows = vault.prepare(`SELECT substr(r.start,1,10) AS day, ${d.agg === 'max' ? 'max' : 'avg'}(CAST(m.value AS REAL)) AS value, min(CAST(m.value AS REAL)) AS lo, max(CAST(m.value AS REAL)) AS hi, count(*) AS n
+          FROM record_meta m JOIN records r ON r.id = m.record_id WHERE m.key=? GROUP BY day ORDER BY day`).all(d.key) as Row[];
+      addDaily({ id: `apple:detail:${d.id}`, label: d.label, group: d.group, unit: d.unit, kind: 'daily', agg: 'mean', source: 'Apple Health', decimals: d.decimals }, rows.map(r => ({ day: r.day, value: r.value, lo: r.lo, hi: r.hi, n: r.n })));
     }
     // Sleep, per night (a night is dated by the evening it starts). Per night, the source that recorded the most sleep wins.
     const stages = vault.prepare(`SELECT source, replace(value_text,'SleepAnalysis','') AS stage, start_utc, end_utc, start FROM records WHERE type='SleepAnalysis' AND end_utc > start_utc`).all() as Row[];

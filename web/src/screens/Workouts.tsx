@@ -13,7 +13,7 @@ interface Item {
 }
 interface RouteData { t: number[]; lat: number[]; lon: number[]; ele: (number | null)[]; speed: (number | null)[]; acc: (number | null)[] }
 interface Detail extends Item {
-  missing?: boolean; source: string | null; route: RouteData | null; heart: [number, number][];
+  missing?: boolean; source: string | null; route: RouteData | null; heart: [number, number][]; effort?: { score: number; estimated: boolean } | null;
   zones: { zone: number; min: number | null; max: number | null; minutes: number }[];
   events: { type: string; t: number; minutes: number | null }[];
   laps: { activity: string | null; t: number; seconds: number | null; metres: number | null; calories: number | null; bpm: number | null; bpmMax: number | null; points: number }[];
@@ -119,6 +119,7 @@ function One({ item }: { item: Item }) {
   if (item.ascentM != null) figs.push(['Climb', fmtNum(item.ascentM, 0), 'm']);
   if (item.tempC != null) figs.push(['Weather', fmtNum(item.tempC, 0), item.humidity != null ? `°C · ${item.humidity}% humidity` : '°C']);
   if (item.mets != null) figs.push(['Effort', fmtNum(item.mets, 1), 'METs']);
+  if (d?.effort) figs.push(['Effort score', fmtNum(d.effort.score, 0), d.effort.estimated ? 'of 10 · by the watch' : 'of 10 · set by you']);
   return (
     <section className="surface wk-detail">
       <div className="surface-head">

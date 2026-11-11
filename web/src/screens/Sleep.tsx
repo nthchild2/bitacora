@@ -17,6 +17,7 @@ interface SleepData {
   nights: Night[];
   byStage: { nights: number; rows: { stage: string; hours: number; central: number; obstructive: number; hypopnea: number; events: number }[] };
   spo2: { n: number; first: string | null; last: string | null; months: { month: string; asleep: Stat | null; awake: Stat | null }[]; hist: { value: number; asleep: number; awake: number }[] };
+  goal?: number | null;
   settings: { current: { label: string; value: string; unit: string | null }[]; changes: { date: string; label: string; from: string; to: string; unit: string | null }[] };
 }
 interface NightData { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][]; hr: [number, number][]; spo2: [number, number][]; machine: [number, number | null, number | null, number | null][] }
@@ -63,7 +64,7 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
 
   return (
     <div className="page">
-      <PageHead title="Sleep" sub={nights.length ? `${fmtDate(nights[0].d)} – ${fmtDate(nights[nights.length - 1].d)} · ${slept.length} nights recorded` : undefined}>
+      <PageHead title="Sleep" sub={nights.length ? `${fmtDate(nights[0].d)} – ${fmtDate(nights[nights.length - 1].d)} · ${slept.length} nights recorded${data.goal ? ` · goal ${data.goal} h a night` : ''}` : undefined}>
         <Segmented label="Period" value={range} options={RANGES.map(r => [r[0], r[1]] as [string, string])} onChange={r => set({ r })} />
       </PageHead>
 

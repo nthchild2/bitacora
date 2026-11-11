@@ -1,6 +1,7 @@
 // The "About you" page: stored facts from the vault's profile, plus facts the app calculates from whatever data a vault has.
 // Nothing here is specific to one person; any vault with the same tables gets the same page.
 import type { Vault } from './vault.ts';
+import { cached } from './memo.ts';
 
 type Row = Record<string, any>;
 export type Basis = 'documented' | 'device' | 'reported' | 'calculated' | 'generated';
@@ -130,4 +131,25 @@ export function summary(v: Vault) {
   const current = !v.has('treatments') ? [] : all(v.db, "SELECT name, grp, start, end, start_approx, basis FROM treatments WHERE kind='span' AND start IS NOT NULL AND (end IS NULL OR end >= ?) ORDER BY start DESC", recent)
     .map(t => ({ name: t.name, group: t.grp, since: t.start, approx: !!t.start_approx, basis: t.basis === 'reported' ? 'reported' : t.basis === 'device' ? 'device' : 'documented' }));
   return { conditions, current };
+}
+
+/** What the devices themselves hold about the person: the details set in Apple Health, and the time zones the watch recorded sleep in, stay by stay. */
+export function recorded(v: Vault) {
+  return cached(v, 'profile:recorded', () => {
+    const me = !v.has('me') ? [] : all(v.db, 'SELECT key, value FROM me').filter(r => r.value && !/NotSet$/.test(r.value));
+    // sleep is recorded with the time zone the person was in: the usual one is home, and any other is a stay away
+    const days = !(v.has('record_meta') && v.has('records')) ? [] : all(v.db, "SELECT m.value AS zone, substr(r.start,1,10) AS day FROM record_meta m JOIN records r ON r.id = m.record_id WHERE m.key='HKTimeZone' GROUP BY 1, 2 ORDER BY 2");
+    const tally = new Map<string, number>();
+    for (const r of days) tally.set(r.zone, (tally.get(r.zone) ?? 0) + 1);
+    const home = [...tally].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
+    const away: { zone: string; from: string; to: string; days: number }[] = [];
+    for (const r of days) {
+      if (r.zone === home) continue;
+      const last = away[away.length - 1];
+      // days of the same stay may have a home-zone day between them, when the phone and the watch disagreed
+      if (last && last.zone === r.zone && Date.parse(r.day) - Date.parse(last.to) <= 6 * 864e5) { last.to = r.day; last.days++; } else away.push({ zone: r.zone, from: r.day, to: r.day, days: 1 });
+    }
+    const first = days[0]?.day ?? null, last = days[days.length - 1]?.day ?? null;
+    return { me, zones: { home, first, last, away } };
+  });
 }

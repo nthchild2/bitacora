@@ -4,10 +4,11 @@ import { DAY, fmtDate, fmtMonth, fmtNum, iso, t } from '../lib/format';
 import { go, type Route } from '../lib/router';
 import { Badge, PageHead, Segmented } from '../components/ui';
 import { useWidth } from '../charts/useWidth';
+import { FitDay, StoodByHour } from './ActivityExtras';
 
 /** [date, move, move goal, exercise minutes, exercise goal, stand hours, stand goal] */
 type Day = [string, number | null, number | null, number | null, number | null, number | null, number | null];
-interface ActivityData { unit: string; days: Day[] }
+interface ActivityData { unit: string; days: Day[]; stood?: [number, number, number][] }
 type Span = 'month' | 'quarter' | 'year' | 'all';
 type Show = 'closed' | '0' | '1' | '2';
 
@@ -91,6 +92,8 @@ export function Activity({ route }: { route: Route }) {
         <Calendar days={period} show={show} picked={day[0]} units={units} onPick={d => set({ d })} />
       </section>
       <section className="surface"><Months days={days} /></section>
+      <StoodByHour rows={data.stood ?? []} />
+      <FitDay />
     </div>
   );
 }

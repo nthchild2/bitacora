@@ -48,7 +48,18 @@ export function heart(v: Vault) {
     const bp = !v.has('blood_pressure') ? [] : all(v.db, 'SELECT start, systolic, diastolic FROM blood_pressure WHERE systolic IS NOT NULL AND diastolic IS NOT NULL GROUP BY start ORDER BY start').map(r => [r.start, r.systolic, r.diastolic]);
     const workouts = !v.has('workouts') ? [] : all(v.db, `SELECT substr(w.start,1,7) AS month, w.activity, count(*) AS n, round(sum(w.duration_min)) AS minutes,
         round(avg((SELECT s.average FROM workout_stats s WHERE s.workout_id=w.id AND s.type='HeartRate'))) AS bpm FROM workouts w GROUP BY 1, 2 ORDER BY 1`);
-    return { hourly, ecgs, bp, workouts };
+    // readings written down at a visit or photographed from a home monitor
+    const vitals = !v.has('vital_signs') ? [] : all(v.db, 'SELECT time, systolic, diastolic, pulse, resp_rate, temp_c, weight_kg, height_cm, source FROM vital_signs ORDER BY time');
+    // what the watch flagged, with the figure it gave for it
+    const detail = (id: number) => new Map(v.has('record_meta') ? all(v.db, 'SELECT key, value FROM record_meta WHERE record_id=?', id).map(m => [m.key as string, m.value as string]) : []);
+    const alerts = !v.has('records') ? [] : all(v.db, "SELECT id, type, start, (end_utc - start_utc) / 60.0 AS minutes FROM records WHERE type IN ('LowCardioFitnessEvent','HighHeartRateEvent','LowHeartRateEvent','IrregularHeartRhythmEvent') ORDER BY start").map(r => {
+      const m = detail(r.id), num = (k: string) => { const x = parseFloat(m.get(k) ?? ''); return Number.isFinite(x) ? x : null; };
+      return { type: r.type as string, date: r.start as string, minutes: Math.round(r.minutes), threshold: num('HKHeartRateEventThreshold') ?? num('HKLowCardioFitnessEventThreshold'), vo2: num('HKVO2MaxValue') };
+    });
+    // heart rate while still and while moving, month by month: the watch notes which it was at each reading
+    const motion = !v.has('record_meta') ? [] : all(v.db, `SELECT substr(r.start,1,7) AS month, m.value AS context, avg(r.value) AS bpm, count(*) AS n FROM record_meta m JOIN records r ON r.id = m.record_id
+        WHERE m.key='HKMetadataKeyHeartRateMotionContext' AND r.value IS NOT NULL GROUP BY 1, 2 ORDER BY 1`).map(r => ({ month: r.month, context: Number(r.context), bpm: Math.round(r.bpm * 10) / 10, n: r.n }));
+    return { hourly, ecgs, bp, workouts, vitals, alerts, motion };
   });
 }
 

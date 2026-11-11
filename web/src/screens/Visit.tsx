@@ -35,22 +35,33 @@ export function Visit({ route }: { route: Route }) {
   };
   const on = (k: string) => has[k] && !hidden.has(k);
   const List = ({ k, items }: { k: string; items: string[] }) => <Section k={k}><ul className="vp-list">{items.map(x => <li key={x}>{x}</li>)}</ul></Section>;
-  const Section = ({ k, children, wide }: { k: string; children: React.ReactNode; wide?: boolean }) => (!on(k) ? null : <section className={`surface vp-sec${wide ? ' wide' : ''}`}><h2>{SECTIONS.find(s => s[0] === k)![1]}</h2>{children}</section>);
+  const Section = ({ k, children, wide }: { k: string; children: React.ReactNode; wide?: boolean }) => (!on(k) ? null : <section className={`vp-sec${wide ? ' wide' : ''}`}><h2>{SECTIONS.find(s => s[0] === k)![1]}</h2>{children}</section>);
+  const size: Record<string, number> = {
+    conditions: data.conditions.filter(c => c.state !== 'past').length, current: data.current.length, changes: data.changes.length, basics: basics.length, surgeries: data.surgeries.length, labs: data.labs.length,
+    studies: data.studies.length, followups: data.followups.length, symptoms: data.symptoms.reduce((n, x) => n + x.items.length, 0), goals: data.lists.goal?.length ?? 0, wanted: data.lists.test_wanted?.length ?? 0,
+    unknowns: data.lists.unknown?.length ?? 0, discussed: data.lists.discussed?.length ?? 0, ideas: data.lists.idea?.length ?? 0,
+  };
+  const shown = SECTIONS.filter(([k]) => on(k)).length, offered = SECTIONS.filter(([k]) => has[k]).length;
 
   return (
     <div className="page vp">
-      <PageHead title="Visit prep" className="no-print">
-        <button className="chipbtn" onClick={() => print()}>Print or save as PDF</button>
+      <PageHead title="Prepare a visit" sub={`${shown} of ${offered} sections on the page · data to ${fmtDate(data.today)}`} className="no-print">
+        <button className="button" onClick={() => print()}>Print or save as PDF</button>
       </PageHead>
-      <div className="vp-pick no-print" role="group" aria-label="Sections on the page">
-        {SECTIONS.filter(([k]) => has[k]).map(([k, l]) => <button key={k} className="chip-soft vp-chip" aria-pressed={!hidden.has(k)} onClick={() => toggle(k)}>{hidden.has(k) ? '' : '✓ '}{l}</button>)}
-      </div>
-
-      <section className="surface vp-head">
-        <div><div style={{ fontSize: 22, fontWeight: 650 }}>{get('name')?.value ?? 'Health summary'}</div><div style={{ color: 'var(--ink-2)' }}>{who}</div></div>
-        <div className="small muted" style={{ textAlign: 'right' }}>Data to {fmtDate(data.today)}</div>
-      </section>
-
+      <div className="vp-work">
+        <aside className="surface vp-panel no-print">
+          <header><h2>On the page</h2><button className="chipbtn" onClick={() => go('/visit', { hide: shown === offered ? SECTIONS.filter(([k]) => has[k]).map(([k]) => k).join(',') : undefined }, true)}>{shown === offered ? 'None' : 'All'}</button></header>
+          {SECTIONS.filter(([k]) => has[k]).map(([k, l]) => (
+            <button key={k} className="vp-toggle" role="switch" aria-checked={!hidden.has(k)} onClick={() => toggle(k)}>
+              <i aria-hidden /><span>{l}</span><small>{size[k]}</small>
+            </button>
+          ))}
+        </aside>
+        <div className="surface vp-sheet">
+          <div className="vp-head">
+            <div><h2>{get('name')?.value ?? 'Health summary'}</h2><p>{who}</p></div>
+            <span>Data to {fmtDate(data.today)}</span>
+          </div>
       <div className="vp-grid">
         <Section k="conditions">
           {(['active', 'watch'] as const).map(st => { const cs = data.conditions.filter(c => c.state === st); return cs.length > 0 && (
@@ -104,6 +115,8 @@ export function Visit({ route }: { route: Route }) {
         <List k="unknowns" items={data.lists.unknown ?? []} />
         <List k="discussed" items={data.lists.discussed ?? []} />
         <List k="ideas" items={data.lists.idea ?? []} />
+      </div>
+        </div>
       </div>
     </div>
   );

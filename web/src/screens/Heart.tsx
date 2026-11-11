@@ -9,12 +9,14 @@ import { useWidth } from '../charts/useWidth';
 import { PERIODS, StatTiles } from '../components/StatTile';
 import { Badge, PageHead, Segmented, TraceChart } from '../components/ui';
 import { Beats } from './Beats';
+import { Alerts, MotionChart, Vitals, type Alert, type Motion, type Vital } from './HeartExtras';
 
 interface Ecg { id: number; date: string; classification: string | null; bpm: number | null }
 interface EcgDetail extends Ecg { symptoms: string | null; device: string | null; lead: string | null; unit: string | null; hz: number; samples: number[]; missing?: boolean }
 interface HeartData {
   hourly: { month: string; hours: (number | null)[] }[]; ecgs: Ecg[]; bp: [string, number, number][];
   workouts: { month: string; activity: string; n: number; minutes: number; bpm: number | null }[];
+  vitals?: Vital[]; alerts?: Alert[]; motion?: Motion[];
 }
 const words = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).replace(/ (\w)/g, (_, c) => ' ' + c.toLowerCase());
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
@@ -76,7 +78,10 @@ export function Heart({ route, overview }: { route: Route; overview: Overview })
 
       <StatTiles ids={['apple:HeartRateVariabilitySDNN', 'apple:WalkingHeartRateAverage', 'apple:VO2Max', 'apple:HeartRate']} today={overview.today} period={period} />
       {data.hourly.length > 0 && <section className="surface"><HourGrid rows={data.hourly} /></section>}
+      {data.motion && <MotionChart rows={data.motion} />}
       {data.bp.length > 0 && <section className="surface"><BloodPressure bp={data.bp} /></section>}
+      {data.vitals && <Vitals rows={data.vitals} />}
+      {data.alerts && <Alerts rows={data.alerts} />}
       {data.ecgs.length > 0 && <Ecgs ecgs={data.ecgs} />}
       <Beats />
       {data.workouts.length > 0 && <section className="surface"><Workouts rows={data.workouts} /></section>}

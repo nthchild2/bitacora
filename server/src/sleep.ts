@@ -126,7 +126,9 @@ export function sleep(v: Vault) {
     const spo2 = { n, first, last, months: [...months].sort((a, b) => a[0].localeCompare(b[0])).map(([month, m]) => ({ month, asleep: stat(m.asleep), awake: stat(m.awake) })),
       hist: [...hist].sort((a, b) => a[0] - b[0]).map(([value, [asleep, awake]]) => ({ value, asleep, awake })) };
 
-    return { nights: list, byStage, spo2, settings: settings(v) };
+    // the sleep goal set on the phone, in hours
+    const goal = v.has('records') ? (all(v.db, "SELECT value FROM records WHERE type='SleepDurationGoal' AND value IS NOT NULL ORDER BY start DESC LIMIT 1")[0]?.value as number | undefined) ?? null : null;
+    return { nights: list, byStage, spo2, settings: settings(v), goal };
   });
 }
 

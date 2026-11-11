@@ -4,6 +4,7 @@ import { ago, fmtDate, fmtMonth, fmtNum, fmtShort } from '../lib/format';
 import { href } from '../lib/router';
 import { openDoc, DocLink } from '../components/DocPanel';
 import { Badge, PageHead, RangeBar, Segmented } from '../components/ui';
+import { MarkerPanel, SerologyPanel } from './LabPanels';
 
 const ORDER = ['Metabolic', 'Lipids', 'Liver', 'Kidney', 'Blood count', 'Hormones', 'Minerals', 'Pancreas', 'Immune', 'Clotting'];
 
@@ -156,6 +157,8 @@ export function Labs({ overview }: { overview: Overview }) {
       </section>
       )}
 
+      <MarkerPanel name="Catecholamines, 24-hour urine" panel={data.catecholamines ?? null} />
+      <SerologyPanel rows={data.serology ?? []} />
       {data.words.length > 0 && (
         <section className="surface">
           <div className="surface-head"><h2>Results in words</h2><span>{data.words.length}</span></div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from '../lib/api';
-import { fmtDate } from '../lib/format';
+import { fmtDate, fmtNum } from '../lib/format';
+import { href } from '../lib/router';
 import { DocLink } from '../components/DocPanel';
 import { Odontogram } from '../charts/Odontogram';
 import { PageHead } from '../components/ui';
@@ -10,93 +11,112 @@ interface SeriesRow { study: string; idx: number; dir: string; name: string; wha
 interface Extra { study: string | null; kind: string; path: string; title: string; note: string | null }
 export interface Tooth { tooth: string; finding: string; treatment: string; kind: string; source_file: string | null; source_title: string | null }
 interface StudyListRow { date: string; type: string; name: string; result: string; source_file: string | null; state: string | null }
-interface ImagingData { studies: Study[]; series: SeriesRow[]; extras: Extra[]; dental: Tooth[]; studyList: StudyListRow[] }
+interface FileSeries { date: string; series: string | null; number: string | null; modality: string | null; n: number; rows: number | null; cols: number | null; pixel: string | null; slice: string | null }
+interface ImagingData { studies: Study[]; series: SeriesRow[]; extras: Extra[]; dental: Tooth[]; studyList: StudyListRow[]; files?: FileSeries[] }
 
 const src = (study: string, dir: string, i: number) => `/files/imaging/${study}/${dir}/${String(i).padStart(4, '0')}.jpg`;
+const STATE: Record<string, [string, string]> = { watch: ['pill low', 'Finding'], ok: ['pill ok', 'Clear'], missing: ['pill follow', 'No result on file'] };
+const mm = (s: string | null) => { const x = parseFloat((s ?? '').split('\\')[0]); return Number.isFinite(x) ? `${fmtNum(x, x < 1 ? 2 : 1)} mm` : '–'; };
 
+/** Scans to look through slice by slice, what each report says, the teeth, and every imaging and specialist study on file. */
 export function Imaging() {
   const { data } = useApi<ImagingData>('/api/imaging');
+  const [sid, setSid] = useState<string | null>(null);
   if (!data) return <><PageHead title="Imaging" /><p className="muted">Loading…</p></>;
   const pano = data.extras.find(e => e.kind === 'panoramic');
   const xray = data.extras.find(e => e.kind === 'xray');
-  const xrays = data.studyList.filter(s => s.type === 'X-ray');
+  const study = data.studies.find(s => s.id === sid) ?? data.studies[0];
+  const dates = data.studyList.map(s => s.date).sort();
+  const types = [...new Set(data.studyList.map(s => s.type))];
   return (
-    <div className="page" style={{ maxWidth: 1480 }}>
-      <PageHead title="Imaging" sub="Previews, reduced to 640 pixels with long series thinned. The original files hold the full detail." />
-      {data.studies.length > 0 && <Viewer data={data} />}
+    <div className="page">
+      <PageHead title="Imaging" sub={[data.studies.length ? `${data.studies.length} scans to look through` : null, `${data.studyList.length} studies on file`, dates.length ? `${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])}` : null].filter(Boolean).join(' · ')} />
+
+      {data.studies.length > 0 && (
+        <div className="im-studies" role="group" aria-label="Scan">
+          {data.studies.map(s => {
+            const ss = data.series.filter(x => x.study === s.id), first = ss[0];
+            return (
+              <button key={s.id} className="im-study" aria-pressed={s.id === study.id} onClick={() => setSid(s.id)}>
+                {first && <img src={src(s.id, first.dir, Math.floor(first.n / 2))} alt="" loading="lazy" />}
+                <span><b>{s.title}</b><small>{fmtDate(s.date)} · {s.modality} · {ss.length} series</small></span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {study && <Viewer key={study.id} study={study} series={data.series.filter(s => s.study === study.id)} files={(data.files ?? []).filter(f => f.date === study.date)} />}
 
       {(data.dental.length > 0 || pano) && (
         <div className="grid g2" style={{ alignItems: 'start' }}>
           {data.dental.length > 0 && (
             <section className="surface">
-              <div className="surface-head"><h2>Dental</h2><span className="small muted">{data.dental[0].source_title}</span></div>
+              <header><h2>Teeth</h2><span>{data.dental[0].source_title}{data.dental[0].source_file && <> · <DocLink file={data.dental[0].source_file}>Quote</DocLink></>}</span></header>
               <Odontogram teeth={data.dental} />
-              <table style={{ marginTop: 8 }}><tbody>{data.dental.map(t => (
-                <tr key={t.tooth}><td style={{ whiteSpace: 'nowrap', width: 1 }}><b style={{ fontWeight: 650 }}>Tooth {t.tooth}</b></td><td>{t.finding}</td><td className="muted">{t.treatment}</td></tr>
-              ))}</tbody></table>
-              <p className="small muted" style={{ margin: '8px 0 0' }}>Teeth are numbered the dental way (FDI): the first digit is the quarter of the mouth, the second counts back from the front. <DocLink file={data.dental[0].source_file}>Open the quote</DocLink></p>
+              <div className="table-wrap" style={{ marginTop: 10 }}><table>
+                <thead><tr><th>Tooth</th><th>Finding</th><th>Treatment quoted</th></tr></thead>
+                <tbody>{data.dental.map(x => <tr key={x.tooth}><td style={{ whiteSpace: 'nowrap' }}><b style={{ fontWeight: 650 }}>{x.tooth}</b></td><td>{x.finding}</td><td className="muted">{x.treatment}</td></tr>)}</tbody>
+              </table></div>
             </section>
           )}
           {pano && (
-            <section className="surface dark-media">
-              <div className="surface-head"><h2>{pano.title}</h2></div>
-              <img src={`/files/imaging/${pano.path}`} alt={pano.title} style={{ width: '100%', display: 'block', borderRadius: 6 }} />
-              <p className="small" style={{ margin: '8px 0 0', opacity: 0.75 }}>{pano.note}</p>
+            <section className="surface im-dark">
+              <header><h2>{pano.title}</h2></header>
+              <a href={`/files/imaging/${pano.path}`} target="_blank" rel="noreferrer"><img src={`/files/imaging/${pano.path}`} alt={pano.title} /></a>
             </section>
           )}
         </div>
       )}
 
-      {(xray || xrays.length > 0) && (
-        <section className="surface">
-          <div className="surface-head"><h2>X-rays</h2><span className="small muted">Reports for most X-rays are on file, but not the images</span></div>
-          <div style={{ display: 'grid', gridTemplateColumns: xray ? 'minmax(0, 320px) minmax(0, 1fr)' : '1fr', gap: 16, alignItems: 'start' }} className="xray-grid">
-            {xray && <a href={`/files/imaging/${xray.path}`} target="_blank" rel="noreferrer" style={{ background: '#000', borderRadius: 8, display: 'block' }}><img src={`/files/imaging/${xray.path}`} alt={xray.title} style={{ width: '100%', maxHeight: 360, objectFit: 'contain', display: 'block' }} /></a>}
-            <div className="table-wrap"><table>
-              <thead><tr><th>Date</th><th>Study</th><th>Report says</th><th>Image</th></tr></thead>
-              <tbody>
-                {xray && <tr><td className="muted">Undated</td><td>Chest</td><td className="muted">{xray.note}</td><td>Screenshot</td></tr>}
-                {xrays.map((s, i) => <tr key={i}><td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDate(s.date)}</td><td>{s.name}</td><td>{s.result} <DocLink file={s.source_file}>Report</DocLink></td><td className="muted">Not on file</td></tr>)}
-              </tbody>
-            </table></div>
-          </div>
-        </section>
-      )}
-
       <section className="surface">
-        <div className="surface-head"><h2>All imaging and specialist studies</h2><span className="small muted">{data.studyList.length} studies</span></div>
-        <div className="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Type</th><th>Study</th><th>Result</th><th></th></tr></thead>
-          <tbody>{data.studyList.map((s, i) => (
-            <tr key={i}><td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDate(s.date)}</td><td>{s.type}</td><td>{s.name}</td><td>{s.result}</td><td className="small">{s.source_file && s.source_file !== 'IMGDATA' ? <DocLink file={s.source_file}>Report</DocLink> : null}</td></tr>
-          ))}</tbody>
-        </table></div>
+        <header><h2>Every imaging and specialist study</h2><span>{data.studyList.length}</span></header>
+        {types.map(type => {
+          const rows = data.studyList.filter(s => s.type === type);
+          return (
+            <div key={type} className="im-type">
+              <h3>{type} · {rows.length}</h3>
+              {type === 'X-ray' && xray && (
+                <div className="im-row">
+                  <time>Undated</time>
+                  <span><b>{xray.title}</b></span>
+                  <a className="im-thumb" href={`/files/imaging/${xray.path}`} target="_blank" rel="noreferrer"><img src={`/files/imaging/${xray.path}`} alt={xray.title} loading="lazy" /></a>
+                </div>
+              )}
+              {rows.map((s, i) => (
+                <div key={i} className="im-row">
+                  <time>{fmtDate(s.date)}</time>
+                  <span><b>{s.name}</b><small>{s.result}</small></span>
+                  <span className="im-end">{s.state && STATE[s.state] && <i className={STATE[s.state][0]}>{STATE[s.state][1]}</i>}{s.source_file && s.source_file !== 'IMGDATA' ? <DocLink file={s.source_file}>Report</DocLink> : null}</span>
+                </div>
+              ))}
+            </div>
+          );
+        })}
       </section>
     </div>
   );
 }
 
-function Viewer({ data }: { data: ImagingData }) {
-  const [sid, setSid] = useState(data.studies[0].id);
-  const study = data.studies.find(s => s.id === sid)!;
-  const series = useMemo(() => data.series.filter(s => s.study === sid), [data.series, sid]);
+/** One scan: its series as thumbnails, the picked series slice by slice, and the original files it was made from. */
+function Viewer({ study, series, files }: { study: Study; series: SeriesRow[]; files: FileSeries[] }) {
+  const sid = study.id;
   const [si, setSi] = useState(0);
   const [rot, setRot] = useState(false);
-  const cur = rot && study.rot_dir ? { dir: study.rot_dir, n: study.rot_n ?? 1, name: study.rot_label ?? '3D', what: 'Built from the scan for orientation, not diagnosis', orig: null } : series[si] ?? series[0];
+  const cur = rot && study.rot_dir ? { dir: study.rot_dir, n: study.rot_n ?? 1, name: study.rot_label ?? '3D', what: null as string | null, orig: null as number | null } : series[si] ?? series[0];
   const [slice, setSlice] = useState(0);
   const [bright, setBright] = useState(100), [contrast, setContrast] = useState(100), [invert, setInvert] = useState(false);
   const [cmp, setCmp] = useState(false), [si2, setSi2] = useState(1);
   const [playing, setPlaying] = useState(false);
   const paneRef = useRef<HTMLDivElement>(null);
+  const images = useMemo(() => files.reduce((s, f) => s + f.n, 0), [files]);
 
-  useEffect(() => { setSi(0); setRot(false); setSi2(1); }, [sid]);
-  useEffect(() => { setSlice(rot ? 0 : Math.floor((cur?.n ?? 1) / 2)); }, [sid, si, rot]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSlice(rot ? 0 : Math.floor((cur?.n ?? 1) / 2)); }, [si, rot]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!playing || !cur) return;
     const id = setInterval(() => setSlice(s => (s + 1) % cur.n), rot ? 110 : 140);
     return () => clearInterval(id);
   }, [playing, cur?.n, rot]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { // keep the next few slices warm so scrolling is smooth
+  useEffect(() => { // keep the next few slices warm so moving through them is smooth
     if (!cur) return;
     for (const k of [slice + 1, slice + 2, slice - 1]) if (k >= 0 && k < cur.n) { const im = new Image(); im.src = src(sid, cur.dir, k); }
   }, [slice, cur?.dir, sid]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -117,64 +137,58 @@ function Viewer({ data }: { data: ImagingData }) {
   };
 
   return (
-    <section className="viewer" aria-label="Scan viewer">
-      <aside className="viewer-studies">
-        {data.studies.map(s => {
-          const n = data.series.filter(x => x.study === s.id).length;
-          return (
-            <button key={s.id} className="viewer-study" aria-pressed={s.id === sid} onClick={() => { setSid(s.id); setPlaying(false); }}>
-              <b>{s.title}</b>
-              <span>{fmtDate(s.date)} · {s.modality} · {n} series</span>
-            </button>
-          );
-        })}
-        <p className="viewer-note">Previews only. Your DICOM originals are untouched in their folders.</p>
-      </aside>
-      <div className="viewer-main">
-        <div>
-          <h2 style={{ fontSize: 19, color: '#f0efec' }}>{study.title}<span style={{ fontWeight: 500, color: '#a3a29a' }}>, {fmtDate(study.date)}</span></h2>
-          <p style={{ margin: '4px 0 0', color: '#c3c2b7', fontSize: 14, maxWidth: '80ch' }}>
-            {study.summary} {study.report_file ? <DocLink file={study.report_file}>Read the report</DocLink> : null}
-          </p>
-        </div>
-        <div className="viewer-thumbs" role="group" aria-label="Series">
-          {series.map((se, i) => (
-            <button key={se.dir} className="viewer-thumb" aria-pressed={!rot && i === si} onClick={() => { setRot(false); setSi(i); }} title={se.what ?? se.name}>
-              <img loading="lazy" src={src(sid, se.dir, Math.floor(se.n / 2))} alt="" />
-              <span>{se.name}</span>
-            </button>
-          ))}
-        </div>
-        <div ref={paneRef} className={`viewer-panes${cmp && !rot ? ' two' : ''}`}>
-          <div className="viewer-pane" tabIndex={0} onKeyDown={onKey} aria-label={`${cur.name}, slice ${slice + 1} of ${cur.n}. Use arrow keys to move through slices.`}>
-            <img src={src(sid, cur.dir, slice)} alt={`${cur.name}, slice ${slice + 1}`} style={{ filter }} draggable={false} />
-            <div className="viewer-ov">{cur.name}{cur.what ? ` · ${cur.what}` : ''}</div>
-            <div className="viewer-ov br">{slice + 1} / {cur.n}{cur.orig && cur.orig > cur.n ? ` (of ${cur.orig})` : ''}</div>
-          </div>
-          {cmp && !rot && s2 && (
-            <div className="viewer-pane">
-              <img src={src(sid, s2.dir, j)} alt={`${s2.name}, matching position`} style={{ filter }} draggable={false} />
-              <div className="viewer-ov">{s2.name}</div>
-              <div className="viewer-ov br">{j + 1} / {s2.n}</div>
-            </div>
-          )}
-        </div>
-        <div className="viewer-ctl">
-          <button className="vbtn" onClick={() => setPlaying(p => !p)} aria-pressed={playing}>{playing ? '❚❚ Stop' : '▶ Play'}</button>
-          <input type="range" min={0} max={cur.n - 1} value={slice} onChange={e => setSlice(+e.target.value)} aria-label="Slice" style={{ flex: 1, minWidth: 160 }} />
-          <span className="num" style={{ color: '#c3c2b7', minWidth: 70, textAlign: 'right' }}>{slice + 1} / {cur.n}</span>
-        </div>
-        <div className="viewer-ctl">
-          <label>Brightness <input type="range" min={40} max={180} value={bright} onChange={e => setBright(+e.target.value)} /></label>
-          <label>Contrast <input type="range" min={40} max={220} value={contrast} onChange={e => setContrast(+e.target.value)} /></label>
-          <button className="vbtn" aria-pressed={invert} onClick={() => setInvert(v => !v)}>Invert</button>
-          {(bright !== 100 || contrast !== 100 || invert) && <button className="vbtn" onClick={() => { setBright(100); setContrast(100); setInvert(false); }}>Reset</button>}
-          {series.length > 1 && !rot && <button className="vbtn" aria-pressed={cmp} onClick={() => setCmp(c => !c)}>Side by side</button>}
-          {cmp && !rot && <select className="vsel" value={si2} onChange={e => setSi2(+e.target.value)} aria-label="Second series">{series.map((se, i) => <option key={se.dir} value={i}>{se.name}</option>)}</select>}
-          {study.rot_dir && <button className="vbtn" aria-pressed={rot} onClick={() => { setRot(r => !r); setPlaying(!rot); if (!rot) setCmp(false); }}>{study.rot_label}</button>}
-          <span style={{ marginLeft: 'auto', color: '#8f8e87', fontSize: 12 }}>Scroll or use ↑ ↓ to move through slices · Space plays</span>
-        </div>
+    <section className="surface im-dark im-viewer" aria-label="Scan viewer">
+      <header>
+        <div><h2>{study.title}</h2><p>{fmtDate(study.date)} · {study.modality}{study.summary ? ` · ${study.summary}` : ''}</p></div>
+        {study.report_file && <DocLink file={study.report_file}>Read the report</DocLink>}
+      </header>
+      <div className="im-thumbs" role="group" aria-label="Series">
+        {series.map((se, i) => (
+          <button key={se.dir} aria-pressed={!rot && i === si} onClick={() => { setRot(false); setSi(i); }} title={se.what ?? se.name}>
+            <img loading="lazy" src={src(sid, se.dir, Math.floor(se.n / 2))} alt="" /><span>{se.name}</span>
+          </button>
+        ))}
+        {study.rot_dir && <button aria-pressed={rot} onClick={() => { setRot(true); setPlaying(true); setCmp(false); }}><img loading="lazy" src={src(sid, study.rot_dir, 0)} alt="" /><span>{study.rot_label}</span></button>}
       </div>
+      <div ref={paneRef} className={`im-panes${cmp && !rot ? ' two' : ''}`}>
+        <div className="im-pane" tabIndex={0} onKeyDown={onKey} title="Scroll or use the arrow keys to move through slices; space plays" aria-label={`${cur.name}, slice ${slice + 1} of ${cur.n}. Use arrow keys to move through slices.`}>
+          <img src={src(sid, cur.dir, slice)} alt={`${cur.name}, slice ${slice + 1}`} style={{ filter }} draggable={false} />
+          <div className="im-ov">{cur.name}{cur.what ? ` · ${cur.what}` : ''}</div>
+          <div className="im-ov br">{slice + 1} / {cur.n}{cur.orig && cur.orig > cur.n ? ` · every ${Math.round(cur.orig / cur.n)}th of ${cur.orig}` : ''}</div>
+        </div>
+        {cmp && !rot && s2 && (
+          <div className="im-pane">
+            <img src={src(sid, s2.dir, j)} alt={`${s2.name}, matching position`} style={{ filter }} draggable={false} />
+            <div className="im-ov">{s2.name}</div>
+            <div className="im-ov br">{j + 1} / {s2.n}</div>
+          </div>
+        )}
+      </div>
+      <div className="im-ctl">
+        <button className="chipbtn" onClick={() => setPlaying(p => !p)} aria-pressed={playing}>{playing ? '❚❚ Stop' : '▶ Play'}</button>
+        <input type="range" min={0} max={cur.n - 1} value={slice} onChange={e => setSlice(+e.target.value)} aria-label="Slice" style={{ flex: 1, minWidth: 160 }} />
+        <span className="num">{slice + 1} / {cur.n}</span>
+      </div>
+      <div className="im-ctl">
+        <label>Brightness <input type="range" min={40} max={180} value={bright} onChange={e => setBright(+e.target.value)} /></label>
+        <label>Contrast <input type="range" min={40} max={220} value={contrast} onChange={e => setContrast(+e.target.value)} /></label>
+        <button className="chipbtn" aria-pressed={invert} onClick={() => setInvert(x => !x)}>Invert</button>
+        {(bright !== 100 || contrast !== 100 || invert) && <button className="chipbtn" onClick={() => { setBright(100); setContrast(100); setInvert(false); }}>Reset</button>}
+        {series.length > 1 && !rot && <button className="chipbtn" aria-pressed={cmp} onClick={() => setCmp(c => !c)}>Side by side</button>}
+        {cmp && !rot && <select className="chipbtn" value={si2} onChange={e => setSi2(+e.target.value)} aria-label="Second series">{series.map((se, i) => <option key={se.dir} value={i}>{se.name}</option>)}</select>}
+      </div>
+      {files.length > 0 && (
+        <details className="im-files">
+          <summary>Original image files · {images.toLocaleString('en-US')} in {files.length} series</summary>
+          <div className="table-wrap"><table>
+            <thead><tr><th className="num">#</th><th>Series</th><th className="num">Images</th><th className="num">Size</th><th className="num">Pixel</th><th className="num">Slice</th></tr></thead>
+            <tbody>{files.map((f, i) => (
+              <tr key={i}><td className="num">{f.number}</td><td>{f.series || '–'}</td><td className="num">{f.n.toLocaleString('en-US')}</td><td className="num">{f.cols && f.rows ? `${f.cols} × ${f.rows}` : '–'}</td><td className="num">{mm(f.pixel)}</td><td className="num">{mm(f.slice)}</td></tr>
+            ))}</tbody>
+          </table></div>
+          <a href={href('/data', { t: 'dicom_files', q: study.date.replace(/-/g, '') })}>Every file of this scan ›</a>
+        </details>
+      )}
     </section>
   );
 }

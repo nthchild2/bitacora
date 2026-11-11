@@ -52,7 +52,9 @@ export function dataTables(v: Vault): DataTable[] {
         } catch { /* a view over a table this vault lacks: listed, with nothing to count */ }
       }
       const { rows, first, last } = counted[m.name];
-      return { name: m.name, kind: m.type, rows, columns, time: first ? time : null, first, last, onScreen: readElsewhere(m.name) };
+      // a table counts as on a screen when a screen reads it, or reads a view built on it
+      const through = master.some(o => o.type === 'view' && readElsewhere(o.name) && new RegExp(`\\b(?:FROM|JOIN)\\s+"?${m.name}\\b`, 'i').test(o.sql ?? ''));
+      return { name: m.name, kind: m.type, rows, columns, time: first ? time : null, first, last, onScreen: readElsewhere(m.name) || through };
     });
     if (!kept) v.cache.prepare("INSERT OR REPLACE INTO meta VALUES ('data_tables', ?)").run(JSON.stringify(counted));
     return tables;

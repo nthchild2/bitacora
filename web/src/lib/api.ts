@@ -22,6 +22,8 @@ export interface LabsData {
   tests: Pick<Metric, 'id' | 'label' | 'group' | 'unit' | 'decimals' | 'source' | 'first' | 'last' | 'n'>[];
   points: { metric: string; date: string; value: number; ref_low: number | null; ref_high: number | null; flag: string | null; source_file: string | null; raw: string | null }[];
   words: { date: string; panel: string; test: string; value_text: string; ref: string | null; flag: string | null; source_file: string | null; raw: string | null }[];
+  catecholamines?: { columns: string[]; rows: Record<string, string | number | null>[] } | null;
+  serology?: { test: string; dates: string | null; result: string | null; state: string | null }[];
 }
 export interface Doc {
   missing?: boolean; file: string; requested: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null;

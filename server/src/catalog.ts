@@ -61,6 +61,21 @@ export const APPLE: Record<string, AppleInfo> = {
   EnvironmentalAudioExposure: { label: 'Environmental sound level', group: 'Environment', unit: 'dB', decimals: 0 },
   HeadphoneAudioExposure: { label: 'Headphone sound level', group: 'Environment', unit: 'dB', decimals: 0 },
 };
+// Apple records that mark something happening and carry no number: counted per day, or their minutes added up.
+// `only` keeps one kind of the record (an hour stood, not an hour idle). Types not listed are counted per day under their own name.
+export const APPLE_EVENTS: Record<string, { label: string; group: string; unit: string; how: 'count' | 'minutes'; only?: string }> = {
+  AppleStandHour: { label: 'Hours stood', group: 'Activity', unit: 'h', how: 'count', only: 'AppleStandHourStood' },
+  HandwashingEvent: { label: 'Handwashing', group: 'Other', unit: 'times', how: 'count' },
+  MindfulSession: { label: 'Mindful minutes', group: 'Other', unit: 'min', how: 'minutes' },
+  AudioExposureEvent: { label: 'Loud sound alerts', group: 'Environment', unit: 'alerts', how: 'count' },
+  LowCardioFitnessEvent: { label: 'Low cardio fitness alerts', group: 'Heart', unit: 'alerts', how: 'count' },
+  HighHeartRateEvent: { label: 'High heart rate alerts', group: 'Heart', unit: 'alerts', how: 'count' },
+};
+// Numbers a reading carries beside its own value, worth following as measures: the detail's name, how a day is summed up, and how to show it.
+export const APPLE_DETAILS: { key: string; id: string; label: string; group: string; unit: string; agg: 'mean' | 'max'; decimals: number }[] = [
+  { key: 'HKMetadataKeyBarometricPressure', id: 'BarometricPressure', label: 'Air pressure at blood-oxygen readings', group: 'Environment', unit: 'kPa', agg: 'mean', decimals: 1 },
+  { key: 'HKMetadataKeyMaximumLightIntensity', id: 'MaximumLightIntensity', label: 'Brightest light in daylight time', group: 'Environment', unit: 'lx', agg: 'max', decimals: 0 },
+];
 // Not useful as measures over time.
 export const APPLE_SKIP = new Set(['SleepDurationGoal', 'WorkoutEffortScore', 'EstimatedWorkoutEffortScore']);
 

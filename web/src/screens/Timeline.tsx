@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApi, type Spans, type Treatment } from '../lib/api';
-import { DAY, fmtDate, fmtMonth, fmtShort, iso, t, SLOTS } from '../lib/format';
+import { DAY, fmtDate, fmtMonth, fmtShort, iso, t } from '../lib/format';
 import { go, href, type Route } from '../lib/router';
 import { timeTicks } from '../charts/axis';
 import { useWidth } from '../charts/useWidth';
@@ -23,6 +23,9 @@ const GROUPS: { key: string; label: string; kinds: string[] }[] = [
   { key: 'docs', label: 'Other documents', kinds: ['document'] },
   { key: 'paper', label: 'Insurance and invoices', kinds: ['paperwork'] },
 ];
+// each kind of entry wears the colour of the part of the record it belongs to, deepened so small marks hold on a light card
+const deep = (c: string) => `color-mix(in srgb, var(${c}) 82%, var(--text))`;
+const SLOTS = [deep('--c-move'), deep('--c-lab'), deep('--c-air'), deep('--c-body'), deep('--c-heart'), deep('--c-sleep'), 'var(--text-2)', 'var(--text-3)'];
 const groupOf = (kind: string) => GROUPS.findIndex(g => g.kinds.includes(kind));
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -266,13 +269,12 @@ function Entries({ items, picked, onPick }: { items: Item[]; picked: Item | null
           <div key={it.key}>
             {head && <h3 className="tl-month">{MONTH[+m.slice(5) - 1]} {m.slice(0, 4)}</h3>}
             <button className="tl-entry" aria-pressed={on} onClick={() => onPick(on ? null : it)}>
-              <span className="tl-day num">{+it.date.slice(8, 10)}</span>
-              <i style={{ background: it.reported ? 'var(--surface)' : SLOTS[it.g], boxShadow: it.reported ? `inset 0 0 0 2px ${SLOTS[it.g]}` : 'none' }} aria-hidden />
-              <span style={{ minWidth: 0 }}>
+              <time><b>{+it.date.slice(8, 10)}</b>{WEEKDAY[new Date(t(it.date)).getUTCDay()].slice(0, 3)}</time>
+              <span className="tl-what">
                 <b>{it.title}</b>
                 {it.text && <span className="tl-text">{it.text}</span>}
               </span>
-              <span className="tl-kindname">{GROUPS[it.g].label}</span>
+              <span className="tl-chip"><i style={{ background: it.reported ? 'transparent' : SLOTS[it.g], boxShadow: it.reported ? `inset 0 0 0 2px ${SLOTS[it.g]}` : 'none' }} aria-hidden />{GROUPS[it.g].label}</span>
             </button>
           </div>
         );

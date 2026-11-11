@@ -142,8 +142,11 @@ function appleWorkout(v: Vault, item: WorkoutItem, id: number) {
   const during = `SELECT CAST(strftime('%s', start) AS INTEGER) - ${since} AS t, value`, when = `WHERE type='HeartRate' AND start BETWEEN ? AND ? AND value IS NOT NULL`;
   if (v.has('records')) for (const r of all(v.db, `${during} FROM records ${when}`, w.start, w.start, w.end)) beats.set(r.t, r.value);
   if (v.has('records_earlier')) for (const r of all(v.db, `${during} FROM records_earlier ${when}`, w.start, w.start, w.end)) beats.set(r.t, r.value);
+  // the effort score the watch gave the workout, or the one you set yourself
+  const effort = !v.has('records') ? undefined : all(v.db, "SELECT type, value FROM records WHERE type IN ('WorkoutEffortScore','EstimatedWorkoutEffortScore') AND start BETWEEN datetime(?, '-90 seconds') AND datetime(?, '+90 seconds') AND value IS NOT NULL ORDER BY type DESC", w.start, w.start)[0];
   return {
     ...item, source: w.source,
+    effort: effort ? { score: effort.value as number, estimated: effort.type === 'EstimatedWorkoutEffortScore' } : null,
     route,
     heart: [...beats].sort((a, b) => a[0] - b[0]), laps: [],
     zones: !v.has('workout_zones') ? [] : all(v.db, "SELECT zone_index AS zone, minimum AS min, maximum AS max, duration_min AS minutes FROM workout_zones WHERE workout_id=? AND zone_type='HeartRate' ORDER BY zone_index", id),

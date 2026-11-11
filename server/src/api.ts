@@ -1,6 +1,6 @@
 // HTTP API over a vault. Read-only: every handler only runs SELECTs.
 import type { Vault } from './vault.ts';
-import { profile, summary } from './profile.ts';
+import { profile, recorded, summary } from './profile.ts';
 import { medications } from './medications.ts';
 import { sleep, sleepNight } from './sleep.ts';
 import { heart, ecg, beats } from './heart.ts';
@@ -9,7 +9,7 @@ import { visit } from './visit.ts';
 import { dataTables, dataRows } from './data.ts';
 import { workouts, workout } from './workouts.ts';
 import { breathNight, breathWindow } from './breath.ts';
-import { activity } from './activity.ts';
+import { activity, fitDay } from './activity.ts';
 import { chats, chat } from './messages.ts';
 
 type Row = Record<string, any>;
@@ -61,7 +61,11 @@ export const routes: Record<string, Handler> = {
     const words = v.has('results')
       ? all(v.db, "SELECT date, panel, test, value_text, ref, flag, source_file, raw FROM results WHERE value_num IS NULL AND value_text IS NOT NULL ORDER BY date")
       : [];
-    return { tests, points, words };
+    // panels a vault keeps as their own small tables: one row per marker with a value and a range for each date, and serology in words
+    const columns = (t: string) => all(v.db, `PRAGMA table_info(${t})`).map(c => c.name as string);
+    const catecholamines = v.has('catecholamines') ? { columns: columns('catecholamines'), rows: all(v.db, 'SELECT * FROM catecholamines') } : null;
+    const serology = v.has('serology') ? all(v.db, 'SELECT test, dates, result, state FROM serology') : [];
+    return { tests, points, words, catecholamines, serology };
   },
 
   '/api/imaging': v => ({
@@ -70,9 +74,12 @@ export const routes: Record<string, Handler> = {
     extras: v.has('imaging_extras') ? all(v.db, 'SELECT study, kind, path, title, note FROM imaging_extras') : [],
     dental: v.has('dental') ? all(v.db, 'SELECT tooth, finding, treatment, kind, source_file, source_title FROM dental') : [],
     studyList: v.has('studies') ? all(v.db, 'SELECT date, type, name, result, source_file, state FROM studies ORDER BY date DESC') : [],
+    // the original image files of each scan, series by series: how many, how large, and how finely spaced
+    files: v.has('dicom_files') ? all(v.db, `SELECT substr(date,1,4) || '-' || substr(date,5,2) || '-' || substr(date,7,2) AS date, series, series_number AS number, max(modality) AS modality, count(*) AS n,
+        min(rows) AS rows, min(cols) AS cols, min(pixel_spacing) AS pixel, min(slice_thickness) AS slice FROM dicom_files WHERE date IS NOT NULL GROUP BY date, series_number, series ORDER BY date, CAST(series_number AS INTEGER)`) : [],
   }),
 
-  '/api/profile': v => profile(v),
+  '/api/profile': v => ({ ...profile(v), recorded: recorded(v) }),
   '/api/summary': v => summary(v),
   '/api/medications': v => medications(v),
   '/api/sleep': v => sleep(v),
@@ -87,6 +94,7 @@ export const routes: Record<string, Handler> = {
   '/api/workouts': v => workouts(v),
   '/api/workout': (v, q) => workout(v, q.get('id') ?? ''),
   '/api/activity': v => activity(v),
+  '/api/activity/fit-day': (v, q) => fitDay(v, q.get('d') ?? ''),
   '/api/messages': v => chats(v),
   '/api/messages/chat': (v, q) => chat(v, q.get('c') ?? ''),
   '/api/data': v => dataTables(v),
@@ -104,6 +112,23 @@ export const routes: Record<string, Handler> = {
         archive: a ? { collection: a.collection, files: a.files, bytes: a.bytes, verified: a.verified } : null,
         parts: parts.filter(p => p.source_id === s.id).map(({ source_id: _, ...rest }) => rest) };
     });
+  },
+
+  // what the person wrote or told, kept as text files in the vault
+  '/api/notes': v => (v.has('notes') ? all(v.db, 'SELECT file, text FROM notes').map(n => ({ file: n.file, chars: (n.text ?? '').length, text: n.text })) : []),
+
+  // about the vault itself: how each kind of time is known, and what was left out of the record on purpose
+  '/api/vault': v => {
+    const by = new Map<string, { basis: string; note: string; tables: string[] }>();
+    if (v.has('time_basis')) for (const r of all(v.db, 'SELECT DISTINCT table_name, basis, note FROM time_basis ORDER BY table_name')) {
+      const k = `${r.basis}|${r.note}`, g = by.get(k) ?? by.set(k, { basis: r.basis, note: r.note, tables: [] }).get(k)!;
+      if (!g.tables.includes(r.table_name)) g.tables.push(r.table_name);
+    }
+    return {
+      times: [...by.values()],
+      notes: v.has('vault_notes') ? all(v.db, 'SELECT kind, text FROM vault_notes') : [],
+      files: { archive: v.has('archive_files') ? (one(v.db, 'SELECT count(*) AS n FROM archive_files')?.n ?? 0) : 0, cpap: v.has('cpap_files') ? (one(v.db, 'SELECT count(*) AS n FROM cpap_files')?.n ?? 0) : 0, dicom: v.has('dicom_files') ? (one(v.db, 'SELECT count(*) AS n FROM dicom_files')?.n ?? 0) : 0 },
+    };
   },
 
   '/api/documents': (v, q) => {
