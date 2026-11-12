@@ -1,29 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApi, type Overview } from '../lib/api';
 import { go, type Route } from '../lib/router';
-import { openDoc } from '../components/DocPanel';
+import { DocLink, openDoc } from '../components/DocPanel';
+import { fmtDate } from '../lib/format';
 import { Sources } from './Sources';
 import { PageHead, Segmented } from '../components/ui';
 
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
 interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
 interface Note { file: string; chars: number; text: string | null }
-type Tab = 'documents' | 'notes' | 'sources';
+interface StudyRow { date: string; type: string; name: string; result: string | null; source_file: string | null; state: string | null }
+interface StudiesData { studies: StudyRow[]; loose: { kind: string; path: string; title: string; note: string | null }[] }
+type Tab = 'documents' | 'studies' | 'notes' | 'sources';
+const TABS: Tab[] = ['documents', 'studies', 'notes', 'sources'];
+const STATE: Record<string, [string, string]> = { watch: ['pill low', 'Finding'], ok: ['pill ok', 'Clear'], missing: ['pill follow', 'No result on file'] };
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The colour a kind of document wears, by the part of care it belongs to. */
 const tone = (kind: string) => (/lab/i.test(kind) ? 'var(--c-lab)' : /imaging|scan|x-ray|mri/i.test(kind) ? 'var(--c-air)' : /sleep|neuro/i.test(kind) ? 'var(--c-sleep)' : /prescription|order|note|report/i.test(kind) ? 'var(--c-heart)' : /insur|invoice|settlement|form/i.test(kind) ? 'var(--text-3)' : 'var(--c-body)');
 
-/** Everything on paper: each document with what was read from it, your own notes, and where all the data comes from. */
+/** Everything on paper: each document with what was read from it, every study with its result, your own notes, and where all the data comes from. */
 export function Records({ route }: { route: Route; overview: Overview }) {
-  const tab: Tab = route.q.get('tab') === 'sources' ? 'sources' : route.q.get('tab') === 'notes' ? 'notes' : 'documents';
+  const tab: Tab = TABS.find(t => t === route.q.get('tab')) ?? 'documents';
   return (
     <div className="page">
       <PageHead title="Documents">
-        <Segmented label="Section" value={tab} options={[['documents', 'Documents'], ['notes', 'Your notes'], ['sources', 'Sources']]} onChange={k => go('/records', { tab: k === 'documents' ? undefined : k }, true)} />
+        <Segmented label="Section" value={tab} options={[['documents', 'Documents'], ['studies', 'Studies'], ['notes', 'Your notes'], ['sources', 'Sources']]} onChange={k => go('/records', { tab: k === 'documents' ? undefined : k }, true)} />
       </PageHead>
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
+      {tab === 'studies' && <Studies />}
       {tab === 'notes' && <Notes />}
       {tab === 'sources' && <Sources />}
     </div>
@@ -100,6 +106,46 @@ function Documents({ q0 }: { q0: string }) {
 }
 
 /** Snippets come from the search index with [[…]] around matches; rendered as text, never as HTML. */
+/** Every imaging and specialist study, kind by kind, newest first: what it was, what it found, and its report. */
+function Studies() {
+  const { data } = useApi<StudiesData>('/api/studies');
+  if (!data) return <p className="muted">Loading…</p>;
+  if (!data.studies.length && !data.loose.length) return <section className="surface empty">No studies in this record.</section>;
+  const types = [...new Set(data.studies.map(s => s.type))];
+  // a loose picture goes under its own kind of study when that kind is listed, and at the end otherwise
+  const kindOf = (k: string) => types.find(t => t.toLowerCase().replace(/[^a-z]/g, '') === k.toLowerCase().replace(/[^a-z]/g, ''));
+  const stray = data.loose.filter(x => !kindOf(x.kind));
+  const Loose = ({ x }: { x: StudiesData['loose'][number] }) => (
+    <div className="im-row">
+      <time>Undated</time>
+      <span><b>{x.title}</b></span>
+      <a className="im-thumb" href={`/files/imaging/${x.path}`} target="_blank" rel="noreferrer"><img src={`/files/imaging/${x.path}`} alt={x.title} loading="lazy" /></a>
+    </div>
+  );
+  return (
+    <section className="surface">
+      <header><h2>Every imaging and specialist study</h2><span>{data.studies.length}</span></header>
+      {types.map(type => {
+        const rows = data.studies.filter(s => s.type === type);
+        return (
+          <div key={type} className="im-type">
+            <h3>{type} · {rows.length}</h3>
+            {data.loose.filter(x => kindOf(x.kind) === type).map(x => <Loose key={x.path} x={x} />)}
+            {rows.map((s, i) => (
+              <div key={i} className="im-row">
+                <time>{fmtDate(s.date)}</time>
+                <span><b>{s.name}</b><small>{s.result}</small></span>
+                <span className="im-end">{s.state && STATE[s.state] && <i className={STATE[s.state][0]}>{STATE[s.state][1]}</i>}{s.source_file && /\.pdf$/i.test(s.source_file) ? <DocLink file={s.source_file}>Report</DocLink> : null}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+      {stray.length > 0 && <div className="im-type"><h3>Other pictures · {stray.length}</h3>{stray.map(x => <Loose key={x.path} x={x} />)}</div>}
+    </section>
+  );
+}
+
 function Snippet({ s }: { s: string }) {
   const parts = s.replace(/\s+/g, ' ').split(/(\[\[.*?\]\])/g);
   return <>{parts.map((p, i) => (p.startsWith('[[') ? <mark key={i}>{p.slice(2, -2)}</mark> : <span key={i}>{p}</span>))}</>;

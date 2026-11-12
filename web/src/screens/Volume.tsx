@@ -131,7 +131,7 @@ void main() {
     if (s > 0.004) {
       vec3 n = -uFwd;
       if (!(uCut > 0.0 && t < uCut + uStep * 1.5)) { // a face made by the cut is lit flat; everywhere else the surface's own slope lights it
-        vec3 g = vec3(vol(q + vec3(uVox.x, 0.0, 0.0)) - vol(q - vec3(uVox.x, 0.0, 0.0)), vol(q + vec3(0.0, uVox.y, 0.0)) - vol(q - vec3(0.0, uVox.y, 0.0)), vol(q + vec3(0.0, 0.0, uVox.z)) - vol(q - vec3(0.0, 0.0, uVox.z))) * uToTex;
+        vec3 g = vec3(vol(q + vec3(uVox.x, 0.0, 0.0)) - vol(q - vec3(uVox.x, 0.0, 0.0)), vol(q + vec3(0.0, uVox.y, 0.0)) - vol(q - vec3(0.0, uVox.y, 0.0)), vol(q + vec3(0.0, 0.0, uVox.z)) - vol(q - vec3(0.0, 0.0, uVox.z))) / uVox * uToTex; // per voxel to per millimetre: blocks are rarely as finely cut along one axis as another
         float gl = length(g);
         if (gl > 1e-7) n = -g / gl;
       }

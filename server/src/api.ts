@@ -76,10 +76,16 @@ export const routes: Record<string, Handler> = {
     series: v.has('imaging_series') ? all(v.db, 'SELECT study, idx, dir, name, what, plane, n, orig, thick FROM imaging_series ORDER BY study, idx') : [],
     extras: v.has('imaging_extras') ? all(v.db, 'SELECT study, kind, path, title, note FROM imaging_extras') : [],
     dental: v.has('dental') ? all(v.db, 'SELECT tooth, finding, treatment, kind, source_file, source_title FROM dental') : [],
-    studyList: v.has('studies') ? all(v.db, 'SELECT date, type, name, result, source_file, state FROM studies ORDER BY date DESC') : [],
+    studyCount: v.has('studies') ? (one(v.db, 'SELECT count(*) AS n FROM studies')?.n ?? 0) : 0,
     // the original image files of each scan, series by series: how many, how large, and how finely spaced
     files: v.has('dicom_files') ? all(v.db, `SELECT substr(date,1,4) || '-' || substr(date,5,2) || '-' || substr(date,7,2) AS date, series, series_number AS number, max(modality) AS modality, count(*) AS n,
         min(rows) AS rows, min(cols) AS cols, min(pixel_spacing) AS pixel, min(slice_thickness) AS slice FROM dicom_files WHERE date IS NOT NULL GROUP BY date, series_number, series ORDER BY date, CAST(series_number AS INTEGER)`) : [],
+  }),
+
+  // every imaging and specialist study with its one-line result, and the loose pictures that belong to no dated study
+  '/api/studies': v => ({
+    studies: v.has('studies') ? all(v.db, 'SELECT date, type, name, result, source_file, state FROM studies ORDER BY date DESC') : [],
+    loose: v.has('imaging_extras') ? all(v.db, "SELECT kind, path, title, note FROM imaging_extras WHERE study IS NULL") : [],
   }),
 
   '/api/profile': v => ({ ...profile(v), recorded: recorded(v) }),

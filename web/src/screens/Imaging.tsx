@@ -10,34 +10,43 @@ interface Study { id: string; title: string; date: string; modality: string; rep
 interface SeriesRow { study: string; idx: number; dir: string; name: string; what: string | null; plane: string | null; n: number; orig: number | null; thick: number | null }
 interface Extra { study: string | null; kind: string; path: string; title: string; note: string | null }
 export interface Tooth { tooth: string; finding: string; treatment: string; kind: string; source_file: string | null; source_title: string | null }
-interface StudyListRow { date: string; type: string; name: string; result: string; source_file: string | null; state: string | null }
 interface FileSeries { date: string; series: string | null; number: string | null; modality: string | null; n: number; rows: number | null; cols: number | null; pixel: string | null; slice: string | null }
 interface Volume3d { date: string; modality: string; title: string | null; study: string | null; studyId: string | null }
-interface ImagingData { studies: Study[]; series: SeriesRow[]; extras: Extra[]; dental: Tooth[]; studyList: StudyListRow[]; files?: FileSeries[] }
+interface ImagingData { studies: Study[]; series: SeriesRow[]; extras: Extra[]; dental: Tooth[]; studyCount: number; files?: FileSeries[] }
+const TEETH = 'teeth'; // the card for the dental chart and the panoramic view, which are a study of their own
 
 const src = (study: string, dir: string, i: number) => `/files/imaging/${study}/${dir}/${String(i).padStart(4, '0')}.jpg`;
-const STATE: Record<string, [string, string]> = { watch: ['pill low', 'Finding'], ok: ['pill ok', 'Clear'], missing: ['pill follow', 'No result on file'] };
 const mm = (s: string | null) => { const x = parseFloat((s ?? '').split('\\')[0]); return Number.isFinite(x) ? `${fmtNum(x, x < 1 ? 2 : 1)} mm` : '–'; };
 
-/** Scans to look through slice by slice, what each report says, the teeth, and every imaging and specialist study on file. */
+/** Scans to look through slice by slice, with what each report says; the teeth are one more study among them. */
 export function Imaging() {
   const { data } = useApi<ImagingData>('/api/imaging');
   const { data: volumes } = useApi<Volume3d[]>('/api/volumes');
   const [sid, setSid] = useState<string | null>(null);
   if (!data) return <><PageHead title="Imaging" /><p className="muted">Loading…</p></>;
   const pano = data.extras.find(e => e.kind === 'panoramic');
-  const xray = data.extras.find(e => e.kind === 'xray');
-  const study = data.studies.find(s => s.id === sid) ?? data.studies[0];
+  const hasTeeth = data.dental.length > 0 || !!pano, showTeeth = hasTeeth && (sid === TEETH || data.studies.length === 0);
+  const study = showTeeth ? undefined : data.studies.find(s => s.id === sid) ?? data.studies[0];
   const loose = [...new Set((volumes ?? []).filter(v => !v.studyId).map(v => v.date))];
-  const dates = data.studyList.map(s => s.date).sort();
-  const types = [...new Set(data.studyList.map(s => s.type))];
+  const dates = [...data.studies.map(s => s.date), ...loose].sort();
+  // the teeth card sits right after the scan its panoramic view was rebuilt from, or last when there is none
+  const teethDate = data.studies.find(s => s.id === pano?.study)?.date ?? '';
+  const count = data.studies.length + loose.length + (hasTeeth ? 1 : 0);
   return (
     <div className="page">
-      <PageHead title="Imaging" sub={[data.studies.length ? `${data.studies.length} scans to look through` : null, `${data.studyList.length} studies on file`, dates.length ? `${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])}` : null].filter(Boolean).join(' · ')} />
+      <PageHead title="Imaging" sub={[count ? `${count} ${count === 1 ? "study" : "studies"} to look through` : null, dates.length ? `${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])}` : null].filter(Boolean).join(' · ')}>
+        {data.studyCount > 0 && <a className="chipbtn" href={href('/records', { tab: 'studies' })}>All {data.studyCount} studies and results ›</a>}
+      </PageHead>
 
-      {(data.studies.length > 0 || loose.length > 0) && (
+      {count > 0 && (
         <div className="im-studies" role="group" aria-label="Scan">
-          {[...data.studies.map(s => ({ date: s.date, s, d: null as string | null })), ...loose.map(d => ({ date: d, s: null as Study | null, d }))].sort((a, b) => b.date.localeCompare(a.date)).map(({ s, d }) => {
+          {[...data.studies.map(s => ({ date: s.date, s, d: null as string | null })), ...loose.map(d => ({ date: d, s: null as Study | null, d })), ...(hasTeeth ? [{ date: teethDate, s: null as Study | null, d: null as string | null }] : [])].sort((a, b) => b.date.localeCompare(a.date)).map(({ s, d }) => {
+            if (!s && !d) return (
+              <button key={TEETH} className="im-study" aria-pressed={showTeeth} onClick={() => setSid(TEETH)}>
+                {pano ? <img src={`/files/imaging/${pano.path}`} alt="" loading="lazy" /> : <i className="im-cube" aria-hidden><Icon name="scan" /></i>}
+                <span><b>Teeth and jaws</b><small>{[pano ? 'Panoramic view' : null, data.dental.length ? `chart of ${data.dental.length} teeth` : null].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase())}</small></span>
+              </button>
+            );
             if (s) {
               const ss = data.series.filter(x => x.study === s.id), first = ss[0];
               return (
@@ -60,7 +69,7 @@ export function Imaging() {
       )}
       {study && <Viewer key={study.id} study={study} series={data.series.filter(s => s.study === study.id)} files={(data.files ?? []).filter(f => f.date === study.date)} has3d={!!volumes?.some(v => v.studyId === study.id)} />}
 
-      {(data.dental.length > 0 || pano) && (
+      {showTeeth && (
         <div className="grid g2" style={{ alignItems: 'start' }}>
           {data.dental.length > 0 && (
             <section className="surface">
@@ -80,32 +89,6 @@ export function Imaging() {
           )}
         </div>
       )}
-
-      <section className="surface">
-        <header><h2>Every imaging and specialist study</h2><span>{data.studyList.length}</span></header>
-        {types.map(type => {
-          const rows = data.studyList.filter(s => s.type === type);
-          return (
-            <div key={type} className="im-type">
-              <h3>{type} · {rows.length}</h3>
-              {type === 'X-ray' && xray && (
-                <div className="im-row">
-                  <time>Undated</time>
-                  <span><b>{xray.title}</b></span>
-                  <a className="im-thumb" href={`/files/imaging/${xray.path}`} target="_blank" rel="noreferrer"><img src={`/files/imaging/${xray.path}`} alt={xray.title} loading="lazy" /></a>
-                </div>
-              )}
-              {rows.map((s, i) => (
-                <div key={i} className="im-row">
-                  <time>{fmtDate(s.date)}</time>
-                  <span><b>{s.name}</b><small>{s.result}</small></span>
-                  <span className="im-end">{s.state && STATE[s.state] && <i className={STATE[s.state][0]}>{STATE[s.state][1]}</i>}{s.source_file && s.source_file !== 'IMGDATA' ? <DocLink file={s.source_file}>Report</DocLink> : null}</span>
-                </div>
-              ))}
-            </div>
-          );
-        })}
-      </section>
     </div>
   );
 }
