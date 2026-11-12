@@ -227,11 +227,25 @@ b, strong { font-weight: 650; }
 @media (max-width: 1180px) { .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols-hero { grid-template-columns: 1fr; } }
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
-  .rail { position: static; height: auto; flex-direction: row; align-items: center; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; gap: 4px; }
-  .brandmark { padding: 0 8px 0 0; } .brandmark span { display: none; }
-  .navgroup { flex-direction: row; } .navgroup > span, .railcard { display: none; }
-  .navlink { padding: 8px 10px; white-space: nowrap; }
+  /* on a phone the sections become one row along the top that scrolls sideways and stays in reach */
+  .rail { position: sticky; top: 0; z-index: 30; height: auto; flex-direction: row; align-items: center; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; gap: 4px; background: var(--bg); scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail nav { display: flex; flex-direction: row; gap: 2px; flex: none; }
+  .brandmark { padding: 0 8px 0 0; flex: none; } .brandmark span { display: none; }
+  .navgroup { flex-direction: row; flex: none; gap: 2px; } .navgroup > span, .railcard { display: none; }
+  .navlink { padding: 8px 10px; white-space: nowrap; flex: none; }
   .view { padding: 18px 16px 48px; }
+  /* the page's own controls and the search wrap under the title instead of running off the side */
+  .topbar { align-items: flex-start; }
+  .tools { margin-left: 0; width: 100%; flex-wrap: wrap; }
+  .tools .field { flex: 1; min-width: 120px; } .tools .field input { width: 100%; min-width: 0; }
+  .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .segmented::-webkit-scrollbar { display: none; }
+  .hero .top { flex-direction: column; } .herofigs { max-width: none; width: 100%; }
+  .caption { white-space: normal; }
+  .axisrow { flex-wrap: wrap; white-space: normal; } .axisrow > span { min-width: 0; }
+  .workctl { margin-left: 0; min-width: 0; max-width: 100%; } .workctl > * { min-width: 0; max-width: 100%; }
+  .surface > header, .surface-head { flex-wrap: wrap; } select.chipbtn { min-width: 0; max-width: 100%; }
+  .surface { padding: 18px 16px; border-radius: 20px; } .hero { padding: 20px 18px; }
   .cols-4 { grid-template-columns: 1fr 1fr; gap: 14px; } .cols-hero { gap: 14px; }
   .hero .big { font-size: 48px; } .figure { font-size: 34px; }
   .field input { width: 120px; }

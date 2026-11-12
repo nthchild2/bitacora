@@ -61,7 +61,22 @@ export function profile(v: Vault) {
 
   // surgeries and procedures, newest first; undated ones last
   const surgeries = v.has('surgeries') ? all(v.db, 'SELECT name, date, date_note, detail, by, "where", basis, source, source_file FROM surgeries ORDER BY date IS NULL, date DESC') : [];
-  return { facts, surgeries, careTeam: careTeam(v), otherClinicians: otherClinicians(v), conditions };
+  // contact details: those that belong to a care-team member go on that member, the rest are listed on their own
+  const cs = contacts(v), team = careTeam(v).map(c => {
+    const own = cs.filter(x => x.careTeam === c.name);
+    return { ...c, phones: own.flatMap(x => x.phones), emails: own.flatMap(x => x.emails), links: own.flatMap(x => x.links) };
+  });
+  const names = new Set(team.map(c => c.name));
+  return { facts, surgeries, careTeam: team, otherClinicians: otherClinicians(v), contacts: cs.filter(x => !x.careTeam || !names.has(x.careTeam)), conditions };
+}
+
+/** Ways to reach the people involved in care: phone numbers, emails and links, with who passed each one on and when. */
+function contacts(v: Vault) {
+  if (!v.has('contacts')) return [];
+  const list = (s: string | null) => (s ? String(s).split(/;\s*/).filter(Boolean) : []);
+  return all(v.db, 'SELECT name, role, phones, emails, organization, links, care_team, shared_by, shared_on FROM contacts ORDER BY shared_on IS NULL, shared_on DESC, name')
+    .map(c => ({ name: c.name as string, role: c.role as string | null, organization: c.organization as string | null, phones: list(c.phones), emails: list(c.emails), links: list(c.links),
+      careTeam: c.care_team as string | null, sharedBy: c.shared_by as string | null, sharedOn: c.shared_on as string | null }));
 }
 
 /** Each care-team entry gets counts and dates from every source that mentions it. */
@@ -78,7 +93,7 @@ function careTeam(v: Vault) {
       if (e.category === 'visit') appts.add(e.date); else mentions.push(e.date);
     }
     if (v.has('doc_meta')) for (const d of all(v.db, `SELECT date FROM doc_meta WHERE copy_of IS NULL AND date IS NOT NULL AND ${like("coalesce(author,'') || ' ' || coalesce(issuer,'')")}`, ...args)) appts.add(d.date);
-    if (v.has('therapy_payments')) for (const r of all(v.db, `SELECT sent FROM therapy_payments WHERE ${like('chat')}`, ...args)) appts.add(String(r.sent).slice(0, 10));
+    if (v.has('therapy_sessions')) for (const r of all(v.db, `SELECT date FROM therapy_sessions WHERE date IS NOT NULL AND ${like('clinician')}`, ...args)) appts.add(String(r.date).slice(0, 10));
     const dates = [...appts].sort(), any = [...dates, ...mentions].sort();
     return { name: c.name, role: c.role, organization: !!c.organization, note: c.note, basis: c.basis, source: c.source,
       appointments: dates.length, first: dates[0] ?? any[0] ?? null, last: dates[dates.length - 1] ?? any[any.length - 1] ?? null, lastAppointment: dates[dates.length - 1] ?? null };

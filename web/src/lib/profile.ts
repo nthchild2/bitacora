@@ -3,9 +3,10 @@ import { fmtMonth } from './format';
 export type Basis = 'documented' | 'device' | 'reported' | 'calculated' | 'generated';
 export interface Fact { key: string; label: string; section: string; value: string; detail?: string | null; basis: Basis; source?: string | null; source_file?: string | null; as_of?: string | null }
 export interface Surgery { name: string; date: string | null; date_note: string | null; detail: string | null; by: string | null; where: string | null; basis: Basis; source: string | null; source_file: string | null }
-export interface Clinician { name: string; role: string | null; organization?: boolean; note?: string | null; first: string | null; last: string | null; appointments?: number; lastAppointment?: string | null; documents?: number }
+export interface Clinician { name: string; role: string | null; organization?: boolean; note?: string | null; first: string | null; last: string | null; appointments?: number; lastAppointment?: string | null; documents?: number; phones?: string[]; emails?: string[]; links?: string[] }
+export interface Contact { name: string; role: string | null; organization: string | null; phones: string[]; emails: string[]; links: string[]; careTeam: string | null; sharedBy: string | null; sharedOn: string | null }
 export interface Device { name: string; detail: string | null; first: string | null; last: string | null; basis: Basis; source: string; records?: number; unit?: string }
-export interface ProfileData { facts: Fact[]; surgeries: Surgery[]; careTeam: Clinician[]; otherClinicians: Clinician[]; devices: Device[]; conditions: number }
+export interface ProfileData { facts: Fact[]; surgeries: Surgery[]; careTeam: Clinician[]; otherClinicians: Clinician[]; contacts?: Contact[]; devices: Device[]; conditions: number }
 
 export interface Condition {
   name: string; since: string | null; status: string | null; state: 'active' | 'watch' | 'past'; basis: Basis;

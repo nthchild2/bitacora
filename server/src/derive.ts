@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { APPLE_DETAILS, APPLE_EVENTS, APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
 
 type Row = Record<string, any>;
-const CACHE_VERSION = 7;
+const CACHE_VERSION = 9;
 
 export function cacheIsCurrent(cache: DatabaseSync, stamp: string): boolean {
   try {
@@ -201,11 +201,29 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
       const key = r.test_key ? `lab:${r.test_key}` : `lab:${(r.test as string).toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g, '-').replace(/^-|-$/g, '')}`;
       (by.get(key) ?? by.set(key, []).get(key)!).push(r);
     }
+    // A figure the app works out from other results is sometimes also printed by the lab. Where the two agree on every draw they share,
+    // they are one test: the lab's own figure is kept for the draws it printed, and the worked-out one fills the rest.
+    const worked = (rs: Row[]) => rs.every(r => r.source === 'calculated');
+    const near = (a: number, b: number) => Math.abs(a - b) <= 0.005 * Math.max(1, Math.abs(a), Math.abs(b));
+    const groupOf = (r: Row) => grp.get(r.test_key) ?? r.panel ?? '';
+    for (const [cid, crs] of [...by]) {
+      if (!worked(crs)) continue;
+      for (const [rid, rrs] of by) {
+        if (rid === cid || worked(rrs) || (rrs[0].unit ?? '') !== (crs[0].unit ?? '') || groupOf(rrs[0]) !== groupOf(crs[0])) continue;
+        const shared = rrs.filter(r => crs.some(c => c.date === r.date));
+        if (!shared.length || !shared.every(r => crs.some(c => c.date === r.date && near(c.value_num, r.value_num)))) continue;
+        const printed = new Set(rrs.map(r => r.date)), name = crs[crs.length - 1].test;
+        // kept under the lab's own test, which is the one the rest of a vault refers to, with the plainer of the two names
+        by.set(rid, [...crs.filter(c => !printed.has(c.date)), ...rrs.map(r => ({ ...r, test: name }) as Row)].sort((a, b) => a.date.localeCompare(b.date)));
+        by.delete(cid);
+        break;
+      }
+    }
     for (const [id, rs] of by) {
       const last = rs[rs.length - 1];
-      const calc = rs.every(r => r.source === 'calculated');
+      const calc = rs.every(r => r.source === 'calculated'), part = !calc && rs.some(r => r.source === 'calculated');
       const m: Metric = { id, label: last.test, group: grp.get(last.test_key) ?? last.panel ?? 'Other tests', unit: last.unit ?? '', kind: 'points', agg: 'mean',
-        source: calc ? 'Calculated from lab results' : 'Lab reports', decimals: decimalsOf(rs.map(r => r.value_num)) };
+        source: calc ? 'Calculated from lab results' : part ? 'Lab reports, and calculated for draws the lab gave no figure' : 'Lab reports', decimals: decimalsOf(rs.map(r => r.value_num)) };
       for (const r of rs) insP.run(id, r.date, r.value_num, r.ref_low, r.ref_high, r.flag ?? flagOf(r.value_num, r.ref_low, r.ref_high), r.raw, r.source_file, r.id);
       m.first = rs[0].date; m.last = last.date; m.n = rs.length; metrics.push(m);
     }

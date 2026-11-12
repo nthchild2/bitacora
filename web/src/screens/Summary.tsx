@@ -4,7 +4,7 @@ import { fmtDate } from '../lib/format';
 import { href } from '../lib/router';
 import { DocLink, openDoc } from '../components/DocPanel';
 import { BasisLegend, BasisMark } from '../components/Basis';
-import { fmtSince, initials, period, plural, type Basis, type Clinician, type Condition, type Fact, type ProfileData, type SummaryData } from '../lib/profile';
+import { fmtSince, initials, period, plural, type Basis, type Clinician, type Condition, type Contact, type Fact, type ProfileData, type SummaryData } from '../lib/profile';
 import { PageHead } from '../components/ui';
 
 interface Recorded { me: { key: string; value: string }[]; zones: { home: string | null; first: string | null; last: string | null; away: { zone: string; from: string; to: string; days: number }[] } }
@@ -129,6 +129,13 @@ export function Summary() {
           {showOthers && <><h3 className="pf-others">Other clinicians on your documents</h3><div className="pf-team">{prof.otherClinicians.map(c => <ClinicianCard key={c.name} c={c} other />)}</div></>}
         </section>
       )}
+
+      {(prof.contacts?.length ?? 0) > 0 && (
+        <section className="surface">
+          <header><h2>Contacts</h2><span>{prof.contacts!.length}</span></header>
+          <div className="pf-team">{prof.contacts!.map(c => <ContactCard key={c.name} c={c} />)}</div>
+        </section>
+      )}
     </div>
   );
 }
@@ -172,7 +179,35 @@ function ClinicianCard({ c, other }: { c: Clinician; other?: boolean }) {
         <b>{c.name}</b>
         <span>{[c.role, c.note].filter(Boolean).join(' · ')}</span>
         <small>{[period(c.first, c.last), count].filter(Boolean).join(' · ')}</small>
+        <Reach phones={c.phones} emails={c.emails} links={c.links} />
       </div>
     </div>
+  );
+}
+
+function ContactCard({ c }: { c: Contact }) {
+  return (
+    <div className="pf-clin">
+      <div className="pf-avatar sm" aria-hidden>{initials(c.name.replace(/^(Dra?|Psic)\.\s*/, ''))}</div>
+      <div>
+        <b title={c.name}>{c.name}</b>
+        <span>{[c.role && c.role.replace(/^./, x => x.toUpperCase()), c.organization].filter(Boolean).join(' · ')}</span>
+        {(c.sharedBy || c.sharedOn) && <small>{[c.sharedBy && `From ${c.sharedBy}`, c.sharedOn && fmtDate(c.sharedOn)].filter(Boolean).join(' · ')}</small>}
+        <Reach phones={c.phones} emails={c.emails} links={c.links} />
+      </div>
+    </div>
+  );
+}
+
+const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+/** The ways to reach someone, each one a link that calls, writes or opens. */
+function Reach({ phones = [], emails = [], links = [] }: { phones?: string[]; emails?: string[]; links?: string[] }) {
+  if (!phones.length && !emails.length && !links.length) return null;
+  return (
+    <p className="pf-reach">
+      {phones.map(p => <a key={p} href={`tel:${p.replace(/[^\d+]/g, '')}`}>{p}</a>)}
+      {emails.map(e => <a key={e} href={`mailto:${e}`}>{e}</a>)}
+      {links.map(u => <a key={u} href={u} target="_blank" rel="noreferrer">{host(u)}</a>)}
+    </p>
   );
 }

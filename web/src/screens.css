@@ -520,24 +520,6 @@ header + .ac-met { border-top: 0; }
 .ac-bar i { display: block; height: 100%; border-radius: 5px; min-width: 2px; }
 .ac-cal { position: relative; }
 
-/* ── messages ── */
-.ms-chats { display: flex; gap: 8px; flex-wrap: wrap; }
-.ms-chats .chipbtn span { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-.ms-chats .chipbtn[aria-pressed="true"] span { color: inherit; }
-.ms { display: flex; flex-direction: column; }
-.ms-day { display: flex; flex-direction: column; gap: 6px; scroll-margin-top: 16px; }
-.ms-day h3 { align-self: center; font-size: 11.5px; font-weight: 650; color: var(--text-3); background: var(--fill); padding: 4px 12px; border-radius: 999px; margin: 18px 0 8px; letter-spacing: 0; text-transform: none; }
-.ms-msg { display: flex; }
-.ms-msg.mine { justify-content: flex-end; }
-.ms-bubble { max-width: min(640px, 78%); padding: 9px 13px 7px; border-radius: 16px 16px 16px 5px; background: var(--fill); font-size: 14px; line-height: 1.45; display: flex; flex-direction: column; gap: 6px; }
-.ms-msg.mine .ms-bubble { border-radius: 16px 16px 5px 16px; background: var(--brand-wash); }
-.ms-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ms-bubble time { align-self: flex-end; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.ms-att { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border-radius: 11px; background: var(--card-solid); box-shadow: inset 0 0 0 1px var(--line); }
-.ms-kind { font-size: 11.5px; font-weight: 650; color: var(--text-3); }
-.ms-quiet { color: var(--text-2); font-size: 13px; }
-.ms-quiet b { font-weight: 650; }
-
 /* ── profile ── */
 .pf-hero { justify-content: flex-start; gap: 30px; }
 .pf-id { display: flex; align-items: center; gap: 18px; }
@@ -580,6 +562,9 @@ header + .pf-surgery { border-top: 0; padding-top: 2px; }
 .pf-clin b { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-clin span { font-size: 13px; color: var(--text-2); }
 .pf-clin small { font-size: 12px; color: var(--text-3); }
+.pf-reach { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pf-reach a { white-space: nowrap; }
+.pf-reach a:hover { text-decoration: underline; }
 .pf-others { font-size: 12px; font-weight: 650; color: var(--text-3); margin: 18px 0 8px; }
 @media (max-width: 1000px) { .pf-cols { grid-template-columns: 1fr; } }
 
