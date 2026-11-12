@@ -4,7 +4,7 @@ import { fmtDate, fmtNum } from '../lib/format';
 import { href } from '../lib/router';
 import { DocLink } from '../components/DocPanel';
 import { Odontogram } from '../charts/Odontogram';
-import { PageHead } from '../components/ui';
+import { Icon, PageHead } from '../components/ui';
 
 interface Study { id: string; title: string; date: string; modality: string; report_file: string | null; summary: string | null; has_report: number; rot_dir: string | null; rot_n: number | null; rot_label: string | null }
 interface SeriesRow { study: string; idx: number; dir: string; name: string; what: string | null; plane: string | null; n: number; orig: number | null; thick: number | null }
@@ -12,6 +12,7 @@ interface Extra { study: string | null; kind: string; path: string; title: strin
 export interface Tooth { tooth: string; finding: string; treatment: string; kind: string; source_file: string | null; source_title: string | null }
 interface StudyListRow { date: string; type: string; name: string; result: string; source_file: string | null; state: string | null }
 interface FileSeries { date: string; series: string | null; number: string | null; modality: string | null; n: number; rows: number | null; cols: number | null; pixel: string | null; slice: string | null }
+interface Volume3d { date: string; modality: string; title: string | null; study: string | null; studyId: string | null }
 interface ImagingData { studies: Study[]; series: SeriesRow[]; extras: Extra[]; dental: Tooth[]; studyList: StudyListRow[]; files?: FileSeries[] }
 
 const src = (study: string, dir: string, i: number) => `/files/imaging/${study}/${dir}/${String(i).padStart(4, '0')}.jpg`;
@@ -21,32 +22,43 @@ const mm = (s: string | null) => { const x = parseFloat((s ?? '').split('\\')[0]
 /** Scans to look through slice by slice, what each report says, the teeth, and every imaging and specialist study on file. */
 export function Imaging() {
   const { data } = useApi<ImagingData>('/api/imaging');
-  const { data: volumes } = useApi<{ date: string }[]>('/api/volumes');
+  const { data: volumes } = useApi<Volume3d[]>('/api/volumes');
   const [sid, setSid] = useState<string | null>(null);
   if (!data) return <><PageHead title="Imaging" /><p className="muted">Loading…</p></>;
   const pano = data.extras.find(e => e.kind === 'panoramic');
   const xray = data.extras.find(e => e.kind === 'xray');
   const study = data.studies.find(s => s.id === sid) ?? data.studies[0];
+  const loose = [...new Set((volumes ?? []).filter(v => !v.studyId).map(v => v.date))];
   const dates = data.studyList.map(s => s.date).sort();
   const types = [...new Set(data.studyList.map(s => s.type))];
   return (
     <div className="page">
       <PageHead title="Imaging" sub={[data.studies.length ? `${data.studies.length} scans to look through` : null, `${data.studyList.length} studies on file`, dates.length ? `${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])}` : null].filter(Boolean).join(' · ')} />
 
-      {data.studies.length > 0 && (
+      {(data.studies.length > 0 || loose.length > 0) && (
         <div className="im-studies" role="group" aria-label="Scan">
-          {data.studies.map(s => {
-            const ss = data.series.filter(x => x.study === s.id), first = ss[0];
+          {[...data.studies.map(s => ({ date: s.date, s, d: null as string | null })), ...loose.map(d => ({ date: d, s: null as Study | null, d }))].sort((a, b) => b.date.localeCompare(a.date)).map(({ s, d }) => {
+            if (s) {
+              const ss = data.series.filter(x => x.study === s.id), first = ss[0];
+              return (
+                <button key={s.id} className="im-study" aria-pressed={s.id === study?.id} onClick={() => setSid(s.id)}>
+                  {first && <img src={src(s.id, first.dir, Math.floor(first.n / 2))} alt="" loading="lazy" />}
+                  <span><b>{s.title}</b><small>{fmtDate(s.date)} · {s.modality} · {ss.length} series</small></span>
+                </button>
+              );
+            }
+            // a scan that can be turned in 3D but has no slice pictures of its own: its card opens the 3D view
+            const vs = (volumes ?? []).filter(v => !v.studyId && v.date === d);
             return (
-              <button key={s.id} className="im-study" aria-pressed={s.id === study.id} onClick={() => setSid(s.id)}>
-                {first && <img src={src(s.id, first.dir, Math.floor(first.n / 2))} alt="" loading="lazy" />}
-                <span><b>{s.title}</b><small>{fmtDate(s.date)} · {s.modality} · {ss.length} series</small></span>
-              </button>
+              <a key={d} className="im-study" href={href('/imaging/3d', { date: d! })}>
+                <i className="im-cube" aria-hidden><Icon name="scan" /></i>
+                <span><b>{vs[0].title ?? vs[0].study ?? vs[0].modality}</b><small>{fmtDate(d!)} · {[...new Set(vs.map(v => (v.modality === 'PT' ? 'PET' : v.modality)))].join(' and ')} · {vs.length} series in 3D</small></span>
+              </a>
             );
           })}
         </div>
       )}
-      {study && <Viewer key={study.id} study={study} series={data.series.filter(s => s.study === study.id)} files={(data.files ?? []).filter(f => f.date === study.date)} has3d={!!volumes?.some(v => v.date === study.date)} />}
+      {study && <Viewer key={study.id} study={study} series={data.series.filter(s => s.study === study.id)} files={(data.files ?? []).filter(f => f.date === study.date)} has3d={!!volumes?.some(v => v.studyId === study.id)} />}
 
       {(data.dental.length > 0 || pano) && (
         <div className="grid g2" style={{ alignItems: 'start' }}>

@@ -52,12 +52,11 @@ createServer((req, res) => {
   }
   const h = routes[url.pathname];
   if (req.method !== 'GET' || !h) { res.writeHead(404, { 'content-type': 'application/json' }); res.end('{"error":"not found"}'); return; }
+  const fail = (e: unknown) => { console.error(e); res.writeHead(500, { 'content-type': 'application/json' }); res.end('{"error":"server error"}'); };
   try {
-    const body = JSON.stringify(h(vault, url.searchParams));
-    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(body);
-  } catch (e) {
-    console.error(e);
-    res.writeHead(500, { 'content-type': 'application/json' }); res.end('{"error":"server error"}');
-  }
+    Promise.resolve(h(vault, url.searchParams)).then(answer => {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(answer));
+    }).catch(fail);
+  } catch (e) { fail(e); }
 }).listen(port, '127.0.0.1', () => console.log(`Bitácora API on http://127.0.0.1:${port} (vault: ${vault.path}, read-only)`));

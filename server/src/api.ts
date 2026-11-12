@@ -14,7 +14,7 @@ import { volumes, volume } from './volume.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
-export type Handler = (v: Vault, q: Q) => unknown;
+export type Handler = (v: Vault, q: Q) => unknown; // a handler may also return a promise of its answer
 
 const all = (db: Vault['db'] | Vault['cache'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
 const one = (db: Vault['db'] | Vault['cache'], sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;

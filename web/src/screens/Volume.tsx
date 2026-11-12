@@ -4,11 +4,11 @@ import { fmtDate, fmtNum } from '../lib/format';
 import { go, href, type Route } from '../lib/router';
 import { PageHead, Segmented } from '../components/ui';
 
-interface VolumeSeries { date: string; number: string; series: string; modality: string; n: number; rows: number; cols: number; study: string | null; title: string | null }
+interface VolumeSeries { date: string; number: string; series: string; modality: string; n: number; rows: number; cols: number; study: string | null; title: string | null; studyId: string | null }
 interface Head {
   id: string; date: string; number: string; series: string; modality: string | null; study: string | null;
   dims: [number, number, number]; spacing: [number, number, number]; dir: number[]; oriented: boolean;
-  range: [number, number]; unit: string; hist: number[]; slices: number;
+  range: [number, number]; unit: string; peak?: number; hist: number[]; slices: number;
   source: { rows: number; cols: number; pixel: [number, number]; step: number }; factors: [number, number, number]; uneven: boolean; tilt: number;
 }
 type V3 = [number, number, number];
@@ -67,6 +67,12 @@ function analyse(h: Head) {
   const from = hu ? Math.max(t(200), dense) : dense;
   const shaded: Win = [from, Math.min(1, from + (hu ? t(300) - t(0) : 0.35 * Math.max(top - from, 0.02)))];
   const mip: Win = [air / 256, pct(0.9995, 0)];
+  if (h.modality === 'PT') {
+    // on a PET the brain and bladder outshine everything else many times over: a window that ends at five times
+    // the 90th percentile of the body's own values lets the organs show, and the brightest spots simply read as white
+    const body: Win = [0, Math.min(1, 5 * pct(0.9, 1))];
+    return { slices: body, shaded, mip: body, t };
+  }
   return { slices, shaded, mip, t };
 }
 
@@ -373,7 +379,8 @@ function VolumeView({ head, data, route }: { head: Head; data: Uint16Array; rout
     if (idx.some((i, k) => i < 0 || i >= head.dims[k])) return null;
     return head.range[0] + half(data[idx[0] + idx[1] * head.dims[0] + idx[2] * head.dims[0] * head.dims[1]]) * (head.range[1] - head.range[0]);
   }, [c, geo, head, data]);
-  const units = (t: number) => `${Math.round(head.range[0] + t * (head.range[1] - head.range[0])).toLocaleString('en-US')}${hu ? ' HU' : ''}`;
+  const unit = head.unit ? ` ${head.unit}` : '';
+  const units = (t: number) => `${Math.round(head.range[0] + t * (head.range[1] - head.range[0])).toLocaleString('en-US')}${unit}`;
   const toT = (w: Win): Win => [auto.t(w[0]), auto.t(w[1])];
   const same = (a: Win, b: Win) => Math.abs(a[0] - b[0]) < 1e-4 && Math.abs(a[1] - b[1]) < 1e-4;
   const where = (axis: number, pos: string, neg: string) => `${c[axis] >= 0 ? pos : neg} ${fmtNum(Math.abs(c[axis]), 1)}`;
@@ -438,9 +445,10 @@ function VolumeView({ head, data, route }: { head: Head; data: Uint16Array; rout
         </div>
       </div>
       <dl className="vol-facts">
-        <div><dt>At the crosshair</dt><dd>{value == null ? '–' : `${Math.round(value).toLocaleString('en-US')}${hu ? ' HU' : ''}`}{head.oriented && ` · ${where(0, 'L', 'R')} · ${where(1, 'P', 'A')} · ${where(2, 'H', 'F')} mm from centre`}</dd></div>
+        <div><dt>At the crosshair</dt><dd>{value == null ? '–' : `${Math.round(value).toLocaleString('en-US')}${unit}`}{head.oriented && ` · ${where(0, 'L', 'R')} · ${where(1, 'P', 'A')} · ${where(2, 'H', 'F')} mm from centre`}</dd></div>
         <div><dt>Block</dt><dd>{head.dims.join(' × ')} voxels of {head.spacing.map(s => fmtNum(s, 2)).join(' × ')} mm</dd></div>
         <div><dt>From</dt><dd>{head.slices.toLocaleString('en-US')} slices of {head.source.cols} × {head.source.rows}, {fmtNum(head.source.step, 2)} mm apart{head.factors.some(f => f > 1) ? ` · averaged ${head.factors.join(' × ')}` : ''}</dd></div>
+        {head.peak != null && head.peak > head.range[1] * 1.001 && <div><dt>Brightest voxel</dt><dd>{Math.round(head.peak).toLocaleString('en-US')}{unit}</dd></div>}
         {head.uneven && <div><dt>Spacing</dt><dd>Varies between slices</dd></div>}
         {head.tilt > 0.5 && <div><dt>Gantry tilt</dt><dd>{fmtNum(head.tilt, 1)}°, not corrected</dd></div>}
         {!head.oriented && <div><dt>Orientation</dt><dd>Not stated by the scan</dd></div>}
