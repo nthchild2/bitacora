@@ -10,6 +10,7 @@ import { dataTables, dataRows } from './data.ts';
 import { workouts, workout } from './workouts.ts';
 import { breathNight, breathWindow } from './breath.ts';
 import { activity, fitDay } from './activity.ts';
+import { volumes, volume } from './volume.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
@@ -66,6 +67,9 @@ export const routes: Record<string, Handler> = {
     const serology = v.has('serology') ? all(v.db, 'SELECT test, dates, result, state FROM serology') : [];
     return { tests, points, words, catecholamines, serology };
   },
+
+  '/api/volumes': v => volumes(v),
+  '/api/volume': (v, q) => volume(v, q.get('date') ?? '', q.get('number') ?? '', q.get('series') ?? ''),
 
   '/api/imaging': v => ({
     studies: v.has('imaging_studies') ? all(v.db, 'SELECT id, title, date, modality, report_file, summary, has_report, rot_dir, rot_n, rot_label FROM imaging_studies ORDER BY date DESC') : [],

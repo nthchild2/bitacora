@@ -6,6 +6,7 @@ import { resolve, sep, extname } from 'node:path';
 import { openVault } from './vault.ts';
 import { routes } from './api.ts';
 import { tile } from './tiles.ts';
+import { volumeFile } from './volume.ts';
 
 const dbPath = process.env.VAULT_DB;
 if (!dbPath) {
@@ -31,6 +32,13 @@ createServer((req, res) => {
       res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
       createReadStream(file).pipe(res);
     } catch { res.writeHead(404); res.end(); }
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/volume/data') { // the values of a scan volume built earlier, as raw 16-bit numbers
+    const file = volumeFile(url.searchParams.get('id') ?? '');
+    if (!file) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': statSync(file).size, 'cache-control': 'private, max-age=86400' });
+    createReadStream(file).pipe(res);
     return;
   }
   if (req.method === 'GET' && url.pathname === '/api/tile') {

@@ -18,6 +18,7 @@ Then open http://127.0.0.1:5173.
 
 - **API server:** `server/`, on 127.0.0.1:4317. It opens the vault read-only. On first run, and whenever the vault file changes, it builds a cache of daily summaries in `~/.bitacora/cache/`, outside the vault. That takes a few seconds.
 - **Web app:** `web/`, built with Vite, React and TypeScript. Charts are hand-built SVG using d3 scales.
+- **Scans in 3D.** Where a vault lists original scan files (`dicom_files`) and a series has at least 40 slices no more than 2.5 mm thick, Imaging offers a 3D view: three planes with a linked crosshair, and a block you can turn and cut. The server reads the original slices from the folder the vault's paths are relative to, averages them down by whole-number factors where the block would be too large, and keeps the result in `~/.bitacora/cache/volumes/` (60 to 110 MB per series). Series with thicker or fewer slices stay slice-only, because 3D would have to invent what lies between them.
 - **Nothing leaves the computer, with one exception you switch on.** On Workouts, "Street map" draws a route over streets. The map images for the area shown are fetched from OpenStreetMap through the API server the first time and kept in `~/.bitacora/cache/tiles/`, so OpenStreetMap learns which map squares were asked for. It is off until you switch it on, and off again when you switch it off.
 
 ## Screens

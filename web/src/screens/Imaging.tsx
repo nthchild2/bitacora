@@ -21,6 +21,7 @@ const mm = (s: string | null) => { const x = parseFloat((s ?? '').split('\\')[0]
 /** Scans to look through slice by slice, what each report says, the teeth, and every imaging and specialist study on file. */
 export function Imaging() {
   const { data } = useApi<ImagingData>('/api/imaging');
+  const { data: volumes } = useApi<{ date: string }[]>('/api/volumes');
   const [sid, setSid] = useState<string | null>(null);
   if (!data) return <><PageHead title="Imaging" /><p className="muted">Loading…</p></>;
   const pano = data.extras.find(e => e.kind === 'panoramic');
@@ -45,7 +46,7 @@ export function Imaging() {
           })}
         </div>
       )}
-      {study && <Viewer key={study.id} study={study} series={data.series.filter(s => s.study === study.id)} files={(data.files ?? []).filter(f => f.date === study.date)} />}
+      {study && <Viewer key={study.id} study={study} series={data.series.filter(s => s.study === study.id)} files={(data.files ?? []).filter(f => f.date === study.date)} has3d={!!volumes?.some(v => v.date === study.date)} />}
 
       {(data.dental.length > 0 || pano) && (
         <div className="grid g2" style={{ alignItems: 'start' }}>
@@ -98,7 +99,7 @@ export function Imaging() {
 }
 
 /** One scan: its series as thumbnails, the picked series slice by slice, and the original files it was made from. */
-function Viewer({ study, series, files }: { study: Study; series: SeriesRow[]; files: FileSeries[] }) {
+function Viewer({ study, series, files, has3d }: { study: Study; series: SeriesRow[]; files: FileSeries[]; has3d: boolean }) {
   const sid = study.id;
   const [si, setSi] = useState(0);
   const [rot, setRot] = useState(false);
@@ -140,7 +141,7 @@ function Viewer({ study, series, files }: { study: Study; series: SeriesRow[]; f
     <section className="surface im-dark im-viewer" aria-label="Scan viewer">
       <header>
         <div><h2>{study.title}</h2><p>{fmtDate(study.date)} · {study.modality}{study.summary ? ` · ${study.summary}` : ''}</p></div>
-        {study.report_file && <DocLink file={study.report_file}>Read the report</DocLink>}
+        <span className="im-links">{has3d && <a className="chipbtn" href={href('/imaging/3d', { date: study.date })}>3D view</a>}{study.report_file && <DocLink file={study.report_file}>Read the report</DocLink>}</span>
       </header>
       <div className="im-thumbs" role="group" aria-label="Series">
         {series.map((se, i) => (
