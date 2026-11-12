@@ -15,15 +15,16 @@ if (!dbPath) {
 }
 const port = Number(process.env.PORT ?? 4317);
 const vault = openVault(dbPath);
-// preview images live in a folder the vault database names; only image files inside it are served
-const previewsRow = vault.has('_about') ? (vault.db.prepare("SELECT value FROM _about WHERE key='imaging_previews'").get() as { value: string } | undefined) : undefined;
-const previews = previewsRow?.value ? resolve(previewsRow.value) : null;
+// preview images live in a folder the vault database names; only image files inside it are served.
+// The folder is read from the vault each time, so a rebuilt vault that moved it is followed without a restart.
+const previewsOf = () => { const row = vault.has('_about') ? (vault.db.prepare("SELECT value FROM _about WHERE key='imaging_previews'").get() as { value: string } | undefined) : undefined; return row?.value ? resolve(row.value) : null; };
 const IMG_TYPES: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   try { vault.refresh(); } catch (e) { console.error('vault refresh failed', e); }
-  if (req.method === 'GET' && url.pathname.startsWith('/files/imaging/') && previews) {
+  const previews = url.pathname.startsWith('/files/imaging/') ? previewsOf() : null;
+  if (req.method === 'GET' && previews) {
     const rel = decodeURIComponent(url.pathname.slice('/files/imaging/'.length));
     const file = resolve(previews, rel);
     const type = IMG_TYPES[extname(file).toLowerCase()];

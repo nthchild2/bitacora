@@ -57,6 +57,20 @@ function nights(v: Vault): Map<string, Night> {
   });
 }
 
+/** Sleep tests on file, with what each one measured as its report states it. */
+function sleepTests(v: Vault) {
+  if (!v.has('doc_facts') || !v.has('doc_meta')) return [];
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  return all(v.db, "SELECT file, date, title FROM doc_meta WHERE copy_of IS NULL AND lower(kind) LIKE '%sleep%' ORDER BY date").map(d => {
+    const f: Record<string, unknown> = {};
+    for (const r of all(v.db, "SELECT fields FROM doc_facts WHERE file=? AND type IN ('measurement', 'encounter')", d.file)) { try { Object.assign(f, JSON.parse(r.fields || '{}')); } catch { /* a fact without readable fields */ } }
+    const rec = /^(\d{1,2}):(\d{2})$/.exec(String(f.recording ?? '')), hours = rec ? +rec[1] + +rec[2] / 60 : null;
+    return { file: d.file as string, title: d.title as string | null, date: (typeof f.recorded === 'string' ? f.recorded : d.date) as string | null, device: typeof f.device === 'string' ? f.device : null, hours,
+      ahi: num(f.ahi), odi: num(f.odi3), mean: num(f.spo2_mean), lowest: num(f.spo2_min), under88: num(f.spo2_below88_pct),
+      obstructive: num(f.obstructive_apneas), central: num(f.central_or_mixed_apneas), hypopneas: num(f.hypopneas) };
+  }).filter(x => x.ahi != null);
+}
+
 function settings(v: Vault) {
   if (!v.has('cpap_str')) return { current: [], changes: [] };
   const SIG: [string, string, string | null, ((x: number) => string)?][] = [
@@ -111,6 +125,9 @@ export function sleep(v: Vault) {
     // blood oxygen readings, split by whether the watch had the person asleep at that minute
     const months = new Map<string, { asleep: number[]; awake: number[] }>();
     const hist = new Map<number, [number, number]>();
+    // asleep readings in three groups: before the machine's first night, and since then with the mask on or off at that minute
+    const firstMask = days.find(d => ns.get(d)!.mask.length > 0) ?? null;
+    const groups: Record<'before' | 'mask' | 'off', number[]> = { before: [], mask: [], off: [] };
     let n = 0, first: string | null = null, last: string | null = null;
     if (v.has('records')) {
       for (const r of all(v.db, "SELECT start, value FROM records WHERE type='OxygenSaturation' AND value IS NOT NULL ORDER BY start")) {
@@ -118,6 +135,7 @@ export function sleep(v: Vault) {
         const asleep = !!ns.get(d)?.asleep.some(([s, e]) => t >= s && t <= e);
         const m = months.get(r.start.slice(0, 7)) ?? months.set(r.start.slice(0, 7), { asleep: [], awake: [] }).get(r.start.slice(0, 7))!;
         (asleep ? m.asleep : m.awake).push(val);
+        if (asleep && firstMask) groups[d < firstMask ? 'before' : ns.get(d)!.mask.some(([s, e]) => t >= s && t <= e) ? 'mask' : 'off'].push(val);
         const h = hist.get(Math.round(val)) ?? hist.set(Math.round(val), [0, 0]).get(Math.round(val))!; h[asleep ? 0 : 1]++;
         n++; first ??= r.start.slice(0, 10); last = r.start.slice(0, 10);
       }
@@ -126,9 +144,15 @@ export function sleep(v: Vault) {
     const spo2 = { n, first, last, months: [...months].sort((a, b) => a[0].localeCompare(b[0])).map(([month, m]) => ({ month, asleep: stat(m.asleep), awake: stat(m.awake) })),
       hist: [...hist].sort((a, b) => a[0] - b[0]).map(([value, [asleep, awake]]) => ({ value, asleep, awake })) };
 
+    const share = (a: number[], under: number) => Math.round((a.filter(x => x < under).length / a.length) * 1000) / 10;
+    const oxygen = (['before', 'mask', 'off'] as const).filter(k => groups[k].length >= 20).map(k => { const s = [...groups[k]].sort((x, y) => x - y); return { group: k, n: s.length, median: pctl(s, 0.5), lowest: s[0], under90: share(s, 90), under88: share(s, 88) }; });
+    // the machine's own count of breathing events over every hour on the mask
+    const worn = list.filter(x => x.ev && x.mask > 0), hours = worn.reduce((a, x) => a + x.mask / 60, 0), sum = (i: number) => worn.reduce((a, x) => a + x.ev![i], 0);
+    const machine = hours > 0 ? { nights: worn.length, hours: Math.round(hours), first: worn[0].d, last: worn[worn.length - 1].d, ahi: (sum(0) + sum(1) + sum(2) + sum(3)) / hours, central: sum(0) / hours, obstructive: sum(1) / hours, hypopnea: sum(2) / hours } : null;
+
     // the sleep goal set on the phone, in hours
     const goal = v.has('records') ? (all(v.db, "SELECT value FROM records WHERE type='SleepDurationGoal' AND value IS NOT NULL ORDER BY start DESC LIMIT 1")[0]?.value as number | undefined) ?? null : null;
-    return { nights: list, byStage, spo2, settings: settings(v), goal };
+    return { nights: list, byStage, spo2, settings: settings(v), goal, tests: sleepTests(v), machine, oxygen };
   });
 }
 

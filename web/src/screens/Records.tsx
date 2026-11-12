@@ -9,6 +9,9 @@ import { PageHead, Segmented } from '../components/ui';
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
 interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
 interface Note { file: string; chars: number; text: string | null }
+interface Check { topic: string; history: string; record: string; kind: string }
+const COUNTED: Record<string, string> = { conflict: 'differ', partial: 'agree in part', filled: 'gaps filled', missing: 'not in your history' };
+const CHECK: Record<string, [string, string]> = { conflict: ['pill low', 'Differs'], partial: ['pill follow', 'Partly agrees'], filled: ['pill ok', 'Gap filled'], missing: ['pill high', 'Not in your history'] };
 interface StudyRow { date: string; type: string; name: string; result: string | null; source_file: string | null; state: string | null }
 interface StudiesData { studies: StudyRow[]; loose: { kind: string; path: string; title: string; note: string | null }[] }
 type Tab = 'documents' | 'studies' | 'notes' | 'sources';
@@ -30,7 +33,7 @@ export function Records({ route }: { route: Route; overview: Overview }) {
       </PageHead>
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
       {tab === 'studies' && <Studies />}
-      {tab === 'notes' && <Notes />}
+      {tab === 'notes' && <><Notes /><HistoryCheck /></>}
       {tab === 'sources' && <Sources />}
     </div>
   );
@@ -153,6 +156,24 @@ function Snippet({ s }: { s: string }) {
 
 const NOTE_TITLE = (file: string) => cap(file.split('/').pop()!.replace(/\.md$/, '').replace(/[-_]/g, ' ').replace(/\b(\d{4}) (\d{2}) (\d{2})\b/, (_, y, m, d) => `· ${+d} ${MON[+m - 1]} ${y}`));
 /** What you wrote or told, kept as you gave it. */
+/** Your own account of your history, topic by topic, beside what the documents and devices show for the same topic. */
+function HistoryCheck() {
+  const { data } = useApi<Check[]>('/api/history-check');
+  if (!data?.length) return null;
+  const kinds = Object.keys(CHECK).filter(k => data.some(r => r.kind === k));
+  return (
+    <section className="surface">
+      <header><h2>Your history against the record</h2><span>{kinds.map(k => `${data.filter(r => r.kind === k).length} ${COUNTED[k]}`).join(' · ')}</span></header>
+      <div className="table-wrap"><table className="hc">
+        <thead><tr><th>Topic</th><th>Your history</th><th>Documents and devices</th><th /></tr></thead>
+        <tbody>{data.map((r, i) => (
+          <tr key={i}><td><b style={{ fontWeight: 650 }}>{r.topic}</b></td><td>{r.history}</td><td>{r.record}</td><td style={{ whiteSpace: 'nowrap' }}>{CHECK[r.kind] && <i className={CHECK[r.kind][0]} style={{ fontStyle: 'normal' }}>{CHECK[r.kind][1]}</i>}</td></tr>
+        ))}</tbody>
+      </table></div>
+    </section>
+  );
+}
+
 function Notes() {
   const { data } = useApi<Note[]>('/api/notes');
   const [open, setOpen] = useState<Note | null>(null);

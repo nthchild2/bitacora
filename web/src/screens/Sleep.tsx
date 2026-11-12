@@ -13,11 +13,13 @@ import { Breathing } from './Breathing';
 type Iv = [number, number];
 interface Night { d: string; a: Iv[]; m: Iv[]; asleep: number; mask: number; covered: number; deep: number | null; core: number | null; rem: number | null; awake: number | null; ev: [number, number, number, number] | null }
 interface Stat { p10: number; p50: number; p90: number; n: number }
+import { OxygenGroups, TestCompare, type Machine, type OxygenGroup, type SleepTest } from './SleepExtras';
 interface SleepData {
   nights: Night[];
   byStage: { nights: number; rows: { stage: string; hours: number; central: number; obstructive: number; hypopnea: number; events: number }[] };
   spo2: { n: number; first: string | null; last: string | null; months: { month: string; asleep: Stat | null; awake: Stat | null }[]; hist: { value: number; asleep: number; awake: number }[] };
   goal?: number | null;
+  tests?: SleepTest[]; machine?: Machine | null; oxygen?: OxygenGroup[];
   settings: { current: { label: string; value: string; unit: string | null }[]; changes: { date: string; label: string; from: string; to: string; unit: string | null }[] };
 }
 interface NightData { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][]; hr: [number, number][]; spo2: [number, number][]; machine: [number, number | null, number | null, number | null][] }
@@ -157,6 +159,8 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
         </div>
       )}
 
+      {data.tests && data.tests.length > 0 && <TestCompare tests={data.tests} machine={data.machine ?? null} oxygen={data.oxygen ?? []} />}
+      {data.oxygen && data.oxygen.length > 1 && <OxygenGroups rows={data.oxygen} />}
       {data.settings.current.length > 0 && (
         <div className="grid g2">
           <section className="surface">

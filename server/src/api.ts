@@ -11,6 +11,8 @@ import { workouts, workout } from './workouts.ts';
 import { breathNight, breathWindow } from './breath.ts';
 import { activity, fitDay } from './activity.ts';
 import { volumes, volume } from './volume.ts';
+import { body } from './body.ts';
+import { replay } from './replay.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
@@ -96,6 +98,8 @@ export const routes: Record<string, Handler> = {
   '/api/sleep/breath': (v, q) => breathNight(v, q.get('d') ?? ''),
   '/api/sleep/breath/window': (v, q) => breathWindow(v, q.get('d') ?? '', Number(q.get('t')), Number(q.get('len'))),
   '/api/heart': v => heart(v),
+  '/api/body': v => body(v),
+  '/api/replay': v => replay(v),
   '/api/ecg': (v, q) => ecg(v, Number(q.get('id'))),
   '/api/heart/beats': (v, q) => beats(v, q.get('d') ?? ''),
   '/api/insights': v => insights(v),
@@ -122,6 +126,8 @@ export const routes: Record<string, Handler> = {
   },
 
   // what the person wrote or told, kept as text files in the vault
+  // the reported history set beside what documents and devices show, topic by topic
+  '/api/history-check': v => (v.has('history_check') ? all(v.db, 'SELECT topic, history, record, kind FROM history_check ORDER BY position') : []),
   '/api/notes': v => (v.has('notes') ? all(v.db, 'SELECT file, text FROM notes').map(n => ({ file: n.file, chars: (n.text ?? '').length, text: n.text })) : []),
 
   // about the vault itself: how each kind of time is known, and what was left out of the record on purpose
