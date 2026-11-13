@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { useApi, type Followup, type Overview } from '../lib/api';
-import { fmtDate, fmtNum, fmtShort, t } from '../lib/format';
-import { go, href, type Route } from '../lib/router';
+import { Badge, fmtDate, fmtNum, fmtShort, go, href, PageHead, RangeBar, Segmented, t, useApi, type Route } from 'vault-kit/ui';
+import type { Followup, Overview } from '../lib/api';
 import { openDoc } from '../components/DocPanel';
-import { Badge, PageHead, RangeBar, Segmented, groupColor } from '../components/ui';
+import { groupColor } from '../lib/groups';
 import { StatTiles } from '../components/StatTile';
 
 type Iv = [number, number];

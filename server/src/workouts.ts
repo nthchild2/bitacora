@@ -1,6 +1,5 @@
 // Workouts: each one with its figures, and for the ones recorded with GPS the route point by point.
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 
 type Row = Record<string, any>;
 const all = (db: Vault['db'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];

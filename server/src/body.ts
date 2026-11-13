@@ -1,7 +1,6 @@
 // Body: what a glucose meter and the watch's microphone recorded, reading by reading.
 // Weight, body fat and the other daily measures come from the cache like every other measure.
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 
 type Row = Record<string, any>;
 const all = (db: Vault['db'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];

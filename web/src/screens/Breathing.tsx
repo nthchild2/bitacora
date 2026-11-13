@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
-import { useApi } from '../lib/api';
-import { fmtNum } from '../lib/format';
-import { useWidth } from '../charts/useWidth';
-import { Segmented } from '../components/ui';
+import { fmtNum, Segmented, useApi, useWidth } from 'vault-kit/ui';
 
 interface Session { t: number; seconds: number; hz: number; lo: number[]; hi: number[]; press: number[] }
 interface Flag { end: number; seconds: number; type: string }

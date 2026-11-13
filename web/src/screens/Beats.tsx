@@ -1,7 +1,5 @@
 import { useState, type PointerEvent } from 'react';
-import { useApi } from '../lib/api';
-import { fmtDate, fmtNum } from '../lib/format';
-import { useWidth } from '../charts/useWidth';
+import { fmtDate, fmtNum, useApi, useWidth } from 'vault-kit/ui';
 
 interface Reading { id: number; start: string; sdnn: number | null; unit: string | null; beats: [number, number][] }
 interface BeatsData { missing?: boolean; day: string; prev: string | null; next: string | null; first: string; last: string; days: number; items: Reading[] }

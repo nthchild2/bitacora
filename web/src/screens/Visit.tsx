@@ -1,10 +1,7 @@
-import { useApi } from '../lib/api';
-import { ago, fmtDate, fmtMonth, fmtNum } from '../lib/format';
-import { go, type Route } from '../lib/router';
+import { ago, fmtDate, fmtMonth, fmtNum, go, PageHead, useApi, type Route } from 'vault-kit/ui';
 import { BasisMark } from '../components/Basis';
 import { DocLink } from '../components/DocPanel';
 import { fmtSince, type Basis, type Clinician, type CurrentMed, type Fact, type Surgery } from '../lib/profile';
-import { PageHead } from '../components/ui';
 
 interface VisitData {
   today: string; facts: Fact[]; surgeries: Surgery[]; careTeam: Clinician[];

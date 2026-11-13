@@ -7,6 +7,9 @@
     "start": "node --env-file-if-exists=../.env src/index.ts",
     "typecheck": "tsc -p . --noEmit"
   },
+  "dependencies": {
+    "vault-kit": "file:../../vault-kit"
+  },
   "devDependencies": {
     "@types/node": "26.6.5",
     "typescript": "7.0.2"

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { get, type Doc } from '../lib/api';
-import { fmtDate, fmtNum } from '../lib/format';
+import { fmtDate, fmtNum, get } from 'vault-kit/ui';
+import type { Doc } from '../lib/api';
 
 export const openDoc = (file: string) => dispatchEvent(new CustomEvent('open-doc', { detail: file }));
 export function DocLink({ file, children }: { file: string | null | undefined; children?: React.ReactNode }) {

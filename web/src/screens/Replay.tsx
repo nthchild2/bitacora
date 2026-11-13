@@ -1,10 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useApi } from '../lib/api';
-import { fmtDate, fmtMonth, fmtNum } from '../lib/format';
-import { href } from '../lib/router';
-import { timeTicks } from '../charts/axis';
-import { useWidth } from '../charts/useWidth';
-import { PageHead, Segmented } from '../components/ui';
+import { fmtDate, fmtMonth, fmtNum, href, PageHead, Segmented, timeTicks, useApi, useWidth } from 'vault-kit/ui';
 
 type LabPt = [string, number, number | null, number | null, 'high' | 'low' | null];
 interface Lab { id: string; label: string; group: string; unit: string | null; decimals: number | null; pts: LabPt[] }

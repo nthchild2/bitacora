@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useApi } from '../lib/api';
-import { DAY, fmtDate, fmtMonth, fmtShort, iso, t } from '../lib/format';
-import { go, href, type Route } from '../lib/router';
-import { timeTicks } from '../charts/axis';
-import { useWidth } from '../charts/useWidth';
+import { Badge, DAY, fmtDate, fmtMonth, fmtShort, go, href, iso, PageHead, Segmented, t, timeTicks, useApi, useWidth, type Route } from 'vault-kit/ui';
 import { BasisIcon, BasisLegend, BasisMark } from '../components/Basis';
 import { openDoc } from '../components/DocPanel';
 import { BASIS_LABEL, type Basis } from '../lib/profile';
-import { Badge, PageHead, Segmented, groupColor } from '../components/ui';
+import { groupColor } from '../lib/groups';
 
 interface Rx {
   name: string; group: string | null; kind: 'span' | 'point' | 'undated'; start: string | null; end: string | null;

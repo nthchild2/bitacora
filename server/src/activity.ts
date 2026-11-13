@@ -1,6 +1,5 @@
 // Activity rings: for each day, how much was moved, exercised and stood, against that day's goals.
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 
 /** One row per day: [date, move, move goal, exercise minutes, exercise goal, stand hours, stand goal]. Move is energy, or minutes for a person whose goal is set in minutes. A goal of null means none was set that day. */
 export function activity(v: Vault) {

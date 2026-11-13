@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApi } from '../lib/api';
-import { fmtDate, fmtNum } from '../lib/format';
-import { go, href, type Route } from '../lib/router';
-import { PageHead, Segmented } from '../components/ui';
+import { fmtDate, fmtNum, go, href, PageHead, Segmented, useApi, type Route } from 'vault-kit/ui';
 
 interface VolumeSeries { date: string; number: string; series: string; modality: string; n: number; rows: number; cols: number; study: string | null; title: string | null; studyId: string | null }
 interface Head {

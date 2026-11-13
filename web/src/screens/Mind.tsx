@@ -1,11 +1,6 @@
 import { useMemo, useState } from 'react';
-import { useApi } from '../lib/api';
-import { fmtDate, fmtMonth, fmtNum, t } from '../lib/format';
-import { href } from '../lib/router';
-import { timeTicks } from '../charts/axis';
-import { useWidth } from '../charts/useWidth';
+import { Badge, Delta, fmtDate, fmtMonth, fmtNum, href, PageHead, Segmented, t, timeTicks, useApi, useWidth, type IconName } from 'vault-kit/ui';
 import { DocLink } from '../components/DocPanel';
-import { Badge, Delta, PageHead, Segmented, type IconName } from '../components/ui';
 
 interface Course { name: string; kind: string; start: string; end: string | null; startApprox: boolean; endApprox: boolean; basis: string; note: string | null; current: boolean }
 interface Contact { date: string; who: string; kind: string; status: string; sure: 'held' | 'planned' | 'cancelled' | 'moved'; source: string }

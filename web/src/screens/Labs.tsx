@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useApi, type LabsData, type Overview } from '../lib/api';
-import { ago, fmtDate, fmtMonth, fmtNum, fmtShort } from '../lib/format';
-import { href } from '../lib/router';
+import { ago, Badge, fmtDate, fmtMonth, fmtNum, fmtShort, href, PageHead, RangeBar, Segmented, useApi } from 'vault-kit/ui';
+import type { LabsData, Overview } from '../lib/api';
 import { openDoc, DocLink } from '../components/DocPanel';
-import { Badge, PageHead, RangeBar, Segmented } from '../components/ui';
 import { MarkerPanel, SerologyPanel } from './LabPanels';
 
 const ORDER = ['Metabolic', 'Lipids', 'Liver', 'Kidney', 'Blood count', 'Hormones', 'Minerals', 'Pancreas', 'Immune', 'Clotting'];

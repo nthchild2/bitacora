@@ -1,9 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useApi } from '../lib/api';
-import { DAY, fmtDate, fmtMonth, fmtNum, iso, t } from '../lib/format';
-import { go, type Route } from '../lib/router';
-import { Badge, PageHead, Segmented } from '../components/ui';
-import { useWidth } from '../charts/useWidth';
+import { Badge, DAY, fmtDate, fmtMonth, fmtNum, go, iso, PageHead, Segmented, t, useApi, useWidth, type Route } from 'vault-kit/ui';
 import { FitDay, StoodByHour } from './ActivityExtras';
 
 /** [date, move, move goal, exercise minutes, exercise goal, stand hours, stand goal] */

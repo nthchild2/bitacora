@@ -1,8 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import '@fontsource-variable/outfit';
-import '@fontsource-variable/plus-jakarta-sans';
+// the kit's design first, then what is Bitácora's own
+import 'vault-kit/tokens.css';
+import 'vault-kit/ui.css';
 import './ui.css';
 import './screens.css';
 

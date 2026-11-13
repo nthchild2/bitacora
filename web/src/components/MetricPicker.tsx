@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Metric } from '../lib/api';
-import { fmtMonth } from '../lib/format';
+import { fmtMonth } from 'vault-kit/ui';
 
 const ORDER = ['Heart', 'Sleep', 'Sleep apnea', 'Body', 'Activity', 'Respiratory', 'Metabolic', 'Lipids', 'Liver', 'Kidney', 'Blood count', 'Hormones', 'Minerals', 'Pancreas', 'Immune', 'Clotting', 'Mobility', 'Environment'];
 

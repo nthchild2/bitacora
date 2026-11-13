@@ -1,5 +1,5 @@
 // Medicines and other treatment: every course with its dates, the equipment in use, effects the person reported, and medicines named in documents.
-import type { Vault } from './vault.ts';
+import type { Vault } from 'vault-kit/server';
 import { runningSince } from './profile.ts';
 
 type Row = Record<string, any>;

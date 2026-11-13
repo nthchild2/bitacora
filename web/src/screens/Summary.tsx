@@ -1,11 +1,8 @@
 import { useState } from 'react';
-import { useApi } from '../lib/api';
-import { fmtDate } from '../lib/format';
-import { href } from '../lib/router';
+import { fmtDate, href, PageHead, useApi } from 'vault-kit/ui';
 import { DocLink, openDoc } from '../components/DocPanel';
 import { BasisLegend, BasisMark } from '../components/Basis';
 import { fmtSince, initials, period, plural, type Basis, type Clinician, type Condition, type Contact, type Fact, type ProfileData, type SummaryData } from '../lib/profile';
-import { PageHead } from '../components/ui';
 
 interface Recorded { me: { key: string; value: string }[]; zones: { home: string | null; first: string | null; last: string | null; away: { zone: string; from: string; to: string; days: number }[] } }
 const STATES: [Condition['state'], string, string][] = [['active', 'Active', 'var(--brand)'], ['watch', 'Being looked into', 'var(--warn)'], ['past', 'Past', 'var(--text-3)']];

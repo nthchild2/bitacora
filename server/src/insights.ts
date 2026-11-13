@@ -1,6 +1,5 @@
 // Insights: what changed lately, which daily measures move together, and where the lab record stands.
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 import { runningSince } from './profile.ts';
 
 type Row = Record<string, any>;

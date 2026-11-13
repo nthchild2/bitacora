@@ -1,10 +1,6 @@
 import { useState } from 'react';
 import { scaleUtc } from 'd3-scale';
-import { useApi } from '../lib/api';
-import { fmtDate, fmtNum, t } from '../lib/format';
-import { href } from '../lib/router';
-import { timeTicks } from '../charts/axis';
-import { useWidth } from '../charts/useWidth';
+import { fmtDate, fmtNum, href, t, timeTicks, useApi, useWidth } from 'vault-kit/ui';
 
 interface Part { name: string; detail: string | null; first: string | null; last: string | null; items: number | null; unit: string | null }
 export interface Source {

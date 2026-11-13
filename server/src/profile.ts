@@ -1,7 +1,6 @@
 // The "About you" page: stored facts from the vault's profile, plus facts the app calculates from whatever data a vault has.
 // Nothing here is specific to one person; any vault with the same tables gets the same page.
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 
 type Row = Record<string, any>;
 export type Basis = 'documented' | 'device' | 'reported' | 'calculated' | 'generated';

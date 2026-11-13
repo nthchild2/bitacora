@@ -1,7 +1,6 @@
 // Replay: the whole record as it stood on any date, so it can be played through time.
 // Lab results come with the range printed on each report; device measures come as a 28-day average for every week.
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 
 type Row = Record<string, any>;
 const all = (db: Vault['db'] | Vault['cache'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];

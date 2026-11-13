@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApi } from '../lib/api';
-import { fmtDate, fmtNum } from '../lib/format';
-import { href } from '../lib/router';
+import { fmtDate, fmtNum, href, Icon, PageHead, useApi } from 'vault-kit/ui';
 import { DocLink } from '../components/DocPanel';
 import { Odontogram } from '../charts/Odontogram';
-import { Icon, PageHead } from '../components/ui';
 
 interface Study { id: string; title: string; date: string; modality: string; report_file: string | null; summary: string | null; has_report: number; rot_dir: string | null; rot_n: number | null; rot_label: string | null }
 interface SeriesRow { study: string; idx: number; dir: string; name: string; what: string | null; plane: string | null; n: number; orig: number | null; thick: number | null }

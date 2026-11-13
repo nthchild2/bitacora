@@ -1,4 +1,4 @@
-import { fmtDate, fmtNum } from '../lib/format';
+import { fmtDate, fmtNum } from 'vault-kit/ui';
 import { DocLink } from '../components/DocPanel';
 
 export interface SleepTest { file: string; title: string | null; date: string | null; device: string | null; hours: number | null; ahi: number | null; odi: number | null; mean: number | null; lowest: number | null; under88: number | null; obstructive: number | null; central: number | null; hypopneas: number | null }

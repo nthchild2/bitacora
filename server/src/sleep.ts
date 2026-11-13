@@ -1,7 +1,6 @@
 // Sleep: every night's sleep and mask time on one clock, one night in detail, and what the two devices say together.
 // A night runs from noon to noon and is dated by the day it starts. Times in the vault are local wall-clock strings.
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 
 type Row = Record<string, any>;
 type Iv = [number, number];

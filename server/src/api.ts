@@ -1,23 +1,23 @@
 // HTTP API over a vault. Read-only: every handler only runs SELECTs.
-import type { Vault } from './vault.ts';
+import { dataRows, dataTables, notFound, sendBytes, sendFile, tablesReadIn, type Handler, type Vault } from 'vault-kit/server';
 import { profile, recorded, summary } from './profile.ts';
 import { medications } from './medications.ts';
 import { sleep, sleepNight } from './sleep.ts';
 import { heart, ecg, beats } from './heart.ts';
 import { insights } from './insights.ts';
 import { visit } from './visit.ts';
-import { dataTables, dataRows } from './data.ts';
 import { workouts, workout } from './workouts.ts';
 import { breathNight, breathWindow } from './breath.ts';
 import { activity, fitDay } from './activity.ts';
-import { volumes, volume } from './volume.ts';
+import { volumes, volume, volumeFile } from './volume.ts';
+import { tile } from './tiles.ts';
 import { body } from './body.ts';
 import { replay } from './replay.ts';
 import { mind, appointments, claims, imported } from './mind.ts';
 
 type Row = Record<string, any>;
-type Q = URLSearchParams;
-export type Handler = (v: Vault, q: Q) => unknown; // a handler may also return a promise of its answer
+// which tables the screens read, worked out from this server's own queries, so "not on any screen" stays true as screens are added
+const usedBy = tablesReadIn(import.meta.dirname);
 
 const all = (db: Vault['db'] | Vault['cache'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
 const one = (db: Vault['db'] | Vault['cache'], sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;
@@ -73,6 +73,10 @@ export const routes: Record<string, Handler> = {
 
   '/api/volumes': v => volumes(v),
   '/api/volume': (v, q) => volume(v, q.get('date') ?? '', q.get('number') ?? '', q.get('series') ?? ''),
+  // the values of a scan volume built earlier, as raw 16-bit numbers
+  '/api/volume/data': (_v, q) => { const file = volumeFile(q.get('id') ?? ''); return file ? sendFile(file, 'application/octet-stream') : notFound(); },
+  // one square of the street map, only asked for when a person has switched the street map on
+  '/api/tile': async (_v, q) => { const n = (k: string) => Number(q.get(k) ?? NaN), png = await tile(n('z'), n('x'), n('y')); return png ? sendBytes(png, 'image/png', 604800) : notFound(); },
 
   '/api/imaging': v => ({
     studies: v.has('imaging_studies') ? all(v.db, 'SELECT id, title, date, modality, report_file, summary, has_report, rot_dir, rot_n, rot_label FROM imaging_studies ORDER BY date DESC') : [],
@@ -113,8 +117,8 @@ export const routes: Record<string, Handler> = {
   '/api/workout': (v, q) => workout(v, q.get('id') ?? ''),
   '/api/activity': v => activity(v),
   '/api/activity/fit-day': (v, q) => fitDay(v, q.get('d') ?? ''),
-  '/api/data': v => dataTables(v),
-  '/api/data/rows': (v, q) => dataRows(v, q),
+  '/api/data': v => dataTables(v, { usedBy }),
+  '/api/data/rows': (v, q) => dataRows(v, q, { usedBy }),
 
   '/api/sources': v => {
     if (!v.has('sources')) return [];

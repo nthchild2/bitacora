@@ -6,18 +6,32 @@ The app reads a **vault**: one person's health database, built by the import pip
 
 ## Run it
 
-You need Node 26.
+You need Node 26, and [vault-kit](../vault-kit) in a folder beside this one. The kit holds the design and the server core that Bitácora shares with other viewers; for now Bitácora uses it from that local folder, so build it first:
+
+```bash
+npm --prefix ../vault-kit install
+```
+
+Then:
 
 ```bash
 npm install
+```
+
+```bash
 echo 'VAULT_DB=/path/to/vault/health.sqlite' > .env
+```
+
+```bash
 npm run dev
 ```
 
 Then open http://127.0.0.1:5173.
 
-- **API server:** `server/`, on 127.0.0.1:4317. It opens the vault read-only. On first run, and whenever the vault file changes, it builds a cache of daily summaries in `~/.bitacora/cache/`, outside the vault. That takes a few seconds.
-- **Web app:** `web/`, built with Vite, React and TypeScript. Charts are hand-built SVG using d3 scales.
+After a change to the kit, run `npm run build` in its folder. Once the kit has a home that a version can be fetched from, the two `"vault-kit": "file:../../vault-kit"` lines in `web/package.json` and `server/package.json` become a fixed version (a git tag), and Bitácora only changes when that version is moved.
+
+- **API server:** `server/`, on 127.0.0.1:4317, built on the kit's server core (`vault-kit/server`). It opens the vault read-only. On first run, and whenever the vault file changes, it builds a cache of daily summaries in `~/.bitacora/cache/`, outside the vault. That takes a few seconds.
+- **Web app:** `web/`, built with Vite, React and TypeScript on the kit's shell, controls and charts (`vault-kit/ui`). Charts are hand-built SVG using d3 scales.
 - **Scans in 3D.** Where a vault lists original scan files (`dicom_files`), Imaging offers a 3D view for CT, MR and PET series with at least 40 slices that are no thicker than 2.5 mm, or no thicker than twice their pixel size: three planes with a linked crosshair, and a block you can turn and cut. The server reads the original slices from the folder the vault's paths are relative to, on a background thread so other screens keep answering, averages them down by whole-number factors where the block would be too large, and keeps the result in `~/.bitacora/cache/volumes/` (30 to 110 MB per series). Series with thicker or fewer slices stay slice-only, because 3D would have to invent what lies between them. A scan with no slice pictures of its own still gets a card that opens its 3D view.
 - **Nothing leaves the computer, with one exception you switch on.** On Workouts, "Street map" draws a route over streets. The map images for the area shown are fetched from OpenStreetMap through the API server the first time and kept in `~/.bitacora/cache/tiles/`, so OpenStreetMap learns which map squares were asked for. It is off until you switch it on, and off again when you switch it off.
 
@@ -32,7 +46,9 @@ Then open http://127.0.0.1:5173.
 
 ## Design rules
 
-- Colours are roles defined in `web/src/styles.css`. Light and dark are each chosen, not inverted. The eight series colours pass the colour-blindness checks in both modes.
+The rules every screen follows are in the kit's [DESIGN.md](../vault-kit/DESIGN.md). In short:
+
+- Colours are roles. The neutral ones (page, card, text, brand, status, the eight series colours) are defined in the kit's `styles/tokens.css`; the health roles (a colour for heart, sleep, breathing, movement, body and labs, the sleep stages, the hero block) are defined in `web/src/ui.css`. Light and dark are each chosen, not inverted. The eight series colours pass the colour-blindness checks in both modes.
 - No dual axes. Measures with different units go on separate lanes that share the time axis.
 - A colour follows its measure, never its position, so removing one series doesn't repaint the others.
 - Out-of-range always pairs colour with ▲/▼ and a word.

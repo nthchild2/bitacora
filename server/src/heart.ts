@@ -1,7 +1,6 @@
 // Heart: heart rate by hour and month, blood pressure readings, ECG recordings and workouts.
 import { inflateSync } from 'node:zlib';
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 
 type Row = Record<string, any>;
 const all = (db: Vault['db'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];

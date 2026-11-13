@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useApi, type Metric, type Overview, type Series, type Spans, type Treatment, type DailyRow, type PointRow } from '../lib/api';
-import { DAY, fmtDate, fmtNum, iso, t, SLOTS } from '../lib/format';
-import { go, type Route } from '../lib/router';
-import { Lanes } from '../charts/Lanes';
+import { DAY, fmtDate, fmtNum, go, iso, Lanes, PageHead, Segmented, SLOTS, t, useApi, type LaneSpan, type Route, type SpanRows } from 'vault-kit/ui';
+import type { Metric, Overview, Series, Spans, DailyRow, PointRow } from '../lib/api';
+import { groupColor } from '../lib/groups';
 import { MetricPicker } from '../components/MetricPicker';
-import { openDoc } from '../components/DocPanel';
-import { PageHead, Segmented } from '../components/ui';
 
 const MAX = 8;
 export const VIEWS: { name: string; ids: string[]; range?: string }[] = [
@@ -45,10 +42,16 @@ export function Compare({ route, overview }: { route: Route; overview: Overview 
   const smoothing = smoothParam != null ? +smoothParam : spanDays > 1200 ? 30 : spanDays > 120 ? 7 : 1;
   const showRange = q.get('band') === '1';
   const view = q.get('view') ?? 'chart';
-  const [highlight, setHighlight] = useState<Treatment | null>(null);
+  // what was being taken or done, and what happened, as rows above the lanes: a filled pill is documented or measured, an outlined one is what the person said
+  const care = useMemo<SpanRows | undefined>(() => spans && {
+    title: 'Treatment in this period', eventsLabel: 'Visits, tests and events', color: groupColor, remember: 'trends.care',
+    spans: spans.treatments.filter(tr => tr.start).map(tr => ({ name: tr.name, group: tr.group, start: tr.start!, end: tr.end, point: tr.kind === 'point', outlined: tr.basis === 'reported', note: tr.basis === 'reported' ? 'You said' : tr.basis === 'device' ? 'Device' : 'Documented' })),
+    events: spans.events.map(e => ({ date: e.date, title: e.title, note: `${e.category}${e.reported ? ' · You said' : ''}` })),
+  }, [spans]);
+  const [highlight, setHighlight] = useState<LaneSpan | null>(null);
   // a link from Medications names the treatment to shade
   const hl = q.get('hl');
-  useEffect(() => { if (hl && spans) setHighlight(spans.treatments.find(x => x.name === hl) ?? null); }, [hl, spans]);
+  useEffect(() => { if (hl && care) setHighlight(care.spans.find(x => x.name === hl) ?? null); }, [hl, care]);
   const [pickerOpen, setPickerOpen] = useState(() => innerWidth >= 1280);
 
   const set = (patch: Record<string, string | undefined>, replace = true) => {
@@ -101,14 +104,14 @@ export function Compare({ route, overview }: { route: Route; overview: Overview 
           {!ids.length && <div className="empty">No measures selected.</div>}
           {ids.length > 0 && view === 'chart' && (
             <Lanes series={ordered} colors={colors} from={from} to={to} today={today} smoothing={smoothing} showRange={showRange}
-              spans={spans} highlight={highlight} onHighlight={setHighlight}
+              spans={care} highlight={highlight} onHighlight={setHighlight}
               onZoom={(a, b) => Number.isNaN(a) ? set({ r: '1y', from: undefined, to: undefined }) : set({ r: undefined, from: iso(a), to: iso(b) })}
-              onRemove={id => setIds(ids.filter(x => x !== id))} onOpenDoc={openDoc} />
+              onRemove={id => setIds(ids.filter(x => x !== id))} />
           )}
           {ids.length > 0 && view === 'table' && <SeriesTable series={ordered} colors={colors} from={from} to={to} />}
           {highlight && (
             <div className="factchips" style={{ padding: '8px 52px 0' }}>
-              <span className="factchip">Shaded: <b>{highlight.name}</b> · {highlight.start ? fmtDate(highlight.start) : '?'} – {highlight.end ? fmtDate(highlight.end) : 'now'}</span>
+              <span className="factchip">Shaded: <b>{highlight.name}</b> · {fmtDate(highlight.start)} – {highlight.end ? fmtDate(highlight.end) : 'now'}</span>
               <button className="chipbtn ghost" onClick={() => setHighlight(null)}>Clear</button>
             </div>
           )}

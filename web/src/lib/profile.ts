@@ -1,4 +1,4 @@
-import { fmtMonth } from './format';
+import { fmtMonth } from 'vault-kit/ui';
 
 export type Basis = 'documented' | 'device' | 'reported' | 'calculated' | 'generated';
 export interface Fact { key: string; label: string; section: string; value: string; detail?: string | null; basis: Basis; source?: string | null; source_file?: string | null; as_of?: string | null }

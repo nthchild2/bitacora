@@ -1,12 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useApi, type Overview, type Series } from '../lib/api';
-import { fmtDate, fmtMonth, fmtNum, t } from '../lib/format';
-import { go, href, type Route } from '../lib/router';
-import { toPoints, type Pt } from '../lib/series';
-import { timeTicks } from '../charts/axis';
-import { useWidth } from '../charts/useWidth';
+import { fmtDate, fmtMonth, fmtNum, go, href, MiniChart, PageHead, Segmented, t, timeTicks, toPoints, TraceChart, useApi, useWidth, type Pt, type Route } from 'vault-kit/ui';
+import type { Overview, Series } from '../lib/api';
 import { StatTiles } from '../components/StatTile';
-import { MiniChart, PageHead, Segmented, TraceChart } from '../components/ui';
 
 interface Glucose { time: string; value: number; unit: string; source: string | null; meal: string | null }
 interface Loud { time: string; minutes: number | null; db: number | null }

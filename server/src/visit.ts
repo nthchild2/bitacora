@@ -1,5 +1,5 @@
 // Visit prep: the facts a clinician asks for first, gathered on one page that prints cleanly.
-import type { Vault } from './vault.ts';
+import type { Vault } from 'vault-kit/server';
 import { profile, summary, runningSince } from './profile.ts';
 import { labsOutOfRange } from './insights.ts';
 

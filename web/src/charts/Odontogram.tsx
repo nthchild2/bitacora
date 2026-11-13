@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Tooth } from '../screens/Imaging';
-import { useWidth } from './useWidth';
+import { useWidth } from 'vault-kit/ui';
 
 const UP = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
 const LO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];

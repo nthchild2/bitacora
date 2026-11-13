@@ -1,12 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApi, type Spans, type Treatment } from '../lib/api';
-import { DAY, fmtDate, fmtMonth, fmtShort, iso, t } from '../lib/format';
-import { go, href, type Route } from '../lib/router';
-import { timeTicks } from '../charts/axis';
-import { useWidth } from '../charts/useWidth';
+import { DAY, fmtDate, fmtMonth, fmtShort, go, href, iso, PageHead, t, timeTicks, useApi, useWidth, type Route } from 'vault-kit/ui';
+import type { Spans, Treatment } from '../lib/api';
 import { BasisIcon } from '../components/Basis';
 import { DocLink } from '../components/DocPanel';
-import { PageHead } from '../components/ui';
 
 interface Raw { date: string; kind: string; title: string; text: string | null; file?: string | null; reported: number }
 interface Item extends Raw { t: number; g: number; key: string }

@@ -2,8 +2,7 @@
 // mental-health clinicians, counts of health searches (a measure of worry, never of symptoms), the quiet stretch of each night worked out
 // from device activity, what the person wrote at the time, and what an insurer put on record. Every part is optional: a vault without a
 // table simply has nothing in that part.
-import type { Vault } from './vault.ts';
-import { cached } from './memo.ts';
+import { cached, type Vault } from 'vault-kit/server';
 import { runningSince } from './profile.ts';
 
 type Row = Record<string, any>;

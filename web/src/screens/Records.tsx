@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApi, type Overview } from '../lib/api';
-import { go, type Route } from '../lib/router';
+import { fmtDate, go, PageHead, Segmented, useApi, type Route } from 'vault-kit/ui';
+import type { Overview } from '../lib/api';
 import { DocLink, openDoc } from '../components/DocPanel';
-import { fmtDate } from '../lib/format';
 import { Sources } from './Sources';
-import { PageHead, Segmented } from '../components/ui';
 
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
 interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }

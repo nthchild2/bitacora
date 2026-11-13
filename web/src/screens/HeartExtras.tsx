@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { fmtDate, fmtMonth, fmtNum } from '../lib/format';
-import { useWidth } from '../charts/useWidth';
+import { fmtDate, fmtMonth, fmtNum, useWidth } from 'vault-kit/ui';
 
 export interface Vital { time: string; systolic: number | null; diastolic: number | null; pulse: number | null; resp_rate: number | null; temp_c: number | null; weight_kg: number | null; height_cm: number | null; source: string | null }
 export interface Alert { type: string; date: string; minutes: number; threshold: number | null; vo2: number | null }

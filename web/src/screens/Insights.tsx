@@ -1,12 +1,8 @@
 import { useMemo, useState } from 'react';
 import { scaleLinear } from 'd3-scale';
-import { useApi, type Metric, type Series } from '../lib/api';
-import { DAY, ago, fmtDate, fmtNum, t } from '../lib/format';
-import { go, href, type Route } from '../lib/router';
-import { rolling, toPoints } from '../lib/series';
-import { useWidth } from '../charts/useWidth';
+import { ago, Badge, DAY, fmtDate, fmtNum, go, href, PageHead, RangeBar, rolling, Segmented, t, toPoints, TraceChart, useApi, useWidth, type Route } from 'vault-kit/ui';
+import type { Metric, Series } from '../lib/api';
 import { lookOf } from '../components/StatTile';
-import { Badge, PageHead, RangeBar, Segmented, TraceChart } from '../components/ui';
 
 interface Mover { id: string; label: string; group: string; unit: string; decimals: number; now: number; before: number | null; yearAgo: number | null; sd: number }
 interface OutLab { id: string; label: string; unit: string; decimals: number; group: string; date: string; value: number; ref_low: number | null; ref_high: number | null; flag: string; file: string | null }

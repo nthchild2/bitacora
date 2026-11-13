@@ -1,7 +1,7 @@
 // Breath by breath: the airflow and pressure a CPAP machine records many times a second, for one night.
 // A night runs from noon to noon, like the rest of Sleep; times are seconds after that noon.
 import { inflateSync } from 'node:zlib';
-import type { Vault } from './vault.ts';
+import type { Vault } from 'vault-kit/server';
 
 type Row = Record<string, any>;
 const all = (db: Vault['db'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
