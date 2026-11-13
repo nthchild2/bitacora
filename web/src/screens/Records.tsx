@@ -21,7 +21,7 @@ interface ClaimLine { invoice: string | null; category: string | null; outcome: 
 interface Claim { folio: string; kind: string | null; received: string | null; issued: string | null; diagnosis: string | null; hospital: string | null; procedure: string | null; doctor: string | null; notAuthorised: string | null;
   submissions: { date: string | null; documents: number }[]; requests: { date: string | null; reason: string | null }[]; lines: ClaimLine[] }
 interface Imported { items: { id: string; category: string; date: string; title: string; certainty: string | null; status: string; placed: string; note: string | null }[];
-  conflicts: { topic: string; record: string; imported: string; left: string }[]; corrections: { topic: string; was: string; now: string; basis: string }[] }
+  conflicts: { topic: string; record: string; imported: string; left: string; settled: string | null }[]; corrections: { topic: string; was: string; now: string; basis: string }[] }
 /** How sure an appointment is, as a pill: held, planned with no sign of how it ended, probable, or cancelled. */
 const SURE = (s: string): [string, string] => (/cancel/i.test(s) ? ['pill follow', 'Cancelled'] : /completed|took place/i.test(s) ? ['pill ok', 'Held'] : /probable/i.test(s) ? ['pill low', 'Probable'] : /moved/i.test(s) ? ['pill follow', 'Moved']
   : /enquiry|looked up|offered/i.test(s) ? ['pill follow', cap(s)] : ['pill reported', 'Planned, outcome not known']);
@@ -150,7 +150,7 @@ function Studies() {
               <div key={i} className="im-row">
                 <time>{fmtDate(s.date)}</time>
                 <span><b>{s.name}</b><small>{s.result}</small></span>
-                <span className="im-end">{s.state && STATE[s.state] && <i className={STATE[s.state][0]}>{STATE[s.state][1]}</i>}{s.source_file && /\.pdf$/i.test(s.source_file) ? <DocLink file={s.source_file}>Report</DocLink> : null}</span>
+                <span className="im-end">{s.state && STATE[s.state] && <i className={STATE[s.state][0]}>{STATE[s.state][1]}</i>}{s.source_file && /\.(pdf|jpe?g|png)$/i.test(s.source_file) ? <DocLink file={s.source_file}>Report</DocLink> : null}</span>
               </div>
             ))}
           </div>
@@ -268,7 +268,7 @@ function Insurance() {
   );
 }
 
-/** Where something brought in from another collection disagrees with the record: both sides, and how the pair was left. */
+/** Where an import or a paper disagrees with the record: both sides, and how the pair was left or what settled it. */
 function ImportCheck() {
   const { data } = useApi<Imported>('/api/imported');
   if (!data || (!data.conflicts.length && !data.corrections.length)) return null;
@@ -276,10 +276,11 @@ function ImportCheck() {
     <>
       {data.conflicts.length > 0 && (
         <section className="surface">
-          <header><h2>Open questions from the import</h2><span>{data.conflicts.length}</span></header>
+          <header><h2>Open questions</h2><span>{[`${data.conflicts.filter(r => !r.settled).length} open`, data.conflicts.some(r => r.settled) && `${data.conflicts.filter(r => r.settled).length} settled`].filter(Boolean).join(' · ')}</span></header>
           <div className="table-wrap"><table className="hc hc4">
-            <thead><tr><th>Topic</th><th>The record has</th><th>The import says</th><th>Left as</th></tr></thead>
-            <tbody>{data.conflicts.map((r, i) => <tr key={i}><td><b style={{ fontWeight: 650 }}>{r.topic}</b></td><td>{r.record}</td><td>{r.imported}</td><td className="muted">{r.left}</td></tr>)}</tbody>
+            <thead><tr><th>Topic</th><th>The record had</th><th>The other source says</th><th>Now</th></tr></thead>
+            <tbody>{data.conflicts.map((r, i) => <tr key={i}><td><b style={{ fontWeight: 650 }}>{r.topic}</b></td><td>{r.record}</td><td>{r.imported}</td>
+              <td className={r.settled ? undefined : 'muted'}>{r.settled ? <><i className="pill ok" style={{ fontStyle: 'normal' }}>Settled</i><div style={{ marginTop: 4 }}>{r.settled}</div></> : r.left}</td></tr>)}</tbody>
           </table></div>
         </section>
       )}

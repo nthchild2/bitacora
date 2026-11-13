@@ -89,7 +89,7 @@ export function claims(v: Vault) {
 export function imported(v: Vault) {
   return {
     items: v.has('import_items') ? all(v.db, 'SELECT id, category, date, title, certainty, status, placed, note FROM import_items ORDER BY category, date') : [],
-    conflicts: v.has('record_conflicts') ? all(v.db, 'SELECT topic, record, imported, left_as AS "left" FROM record_conflicts ORDER BY position') : [],
+    conflicts: v.has('record_conflicts') ? all(v.db, 'SELECT * FROM record_conflicts ORDER BY position').map(r => ({ topic: r.topic, record: r.record, imported: r.imported, left: r.left_as, settled: r.settled ?? null })) : [],
     corrections: v.has('record_corrections') ? all(v.db, 'SELECT topic, was, now, basis FROM record_corrections') : [],
   };
 }
