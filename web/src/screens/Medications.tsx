@@ -17,7 +17,8 @@ interface Equipment { name: string; detail: string | null; basis: Basis; first?:
 type Effect = 'better' | 'worse' | 'mixed' | 'unclear' | 'none';
 interface EffectRow { treatment: string; cells: Record<string, { effect: Effect; note: string | null }> }
 interface DocMed { date: string | null; drug: string; dose: string | null; route: string | null; frequency: string | null; duration: string | null; status: string | null; document: string | null; author: string | null; file: string }
-interface MedsData { today: string; treatments: Rx[]; equipment: Equipment[]; effects: { areas: string[]; rows: EffectRow[] }; documents: DocMed[] }
+interface Purchase { date: string; item: string; quantity: string | null; seller: string; basis: string; file: string | null; note: string | null }
+interface MedsData { today: string; treatments: Rx[]; equipment: Equipment[]; effects: { areas: string[]; rows: EffectRow[] }; documents: DocMed[]; purchases?: Purchase[] }
 
 const RANGES: [string, string, number | null][] = [['all', 'All', null], ['5y', '5 years', 5], ['2y', '2 years', 2], ['1y', '1 year', 1]];
 const GLYPH: Record<Effect, string> = { better: '▲', worse: '▼', mixed: '±', unclear: '?', none: '–' };
@@ -115,7 +116,25 @@ export function Medications({ route }: { route: Route }) {
       {data.effects.rows.length > 0 && <EffectsTable areas={data.effects.areas} rows={data.effects.rows} />}
 
       {data.documents.length > 0 && <DocMeds docs={data.documents} />}
+
+      {(data.purchases?.length ?? 0) > 0 && <Purchases list={data.purchases!} />}
     </div>
+  );
+}
+
+/** What was bought, from invoices and order emails. A purchase shows buying, not taking. */
+function Purchases({ list }: { list: Purchase[] }) {
+  return (
+    <section className="surface">
+      <div className="surface-head"><h2>Bought</h2><span>{list.length} {list.length === 1 ? 'item' : 'items'} · {fmtDate(list[list.length - 1].date)} – {fmtDate(list[0].date)}</span></div>
+      <div className="table-wrap"><table>
+        <thead><tr><th>When</th><th>Item</th><th>Amount</th><th>From</th><th>Known from</th></tr></thead>
+        <tbody>{list.map((p, i) => (
+          <tr key={i}><td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDate(p.date)}</td><td><b>{p.item}</b>{p.note && <div className="muted small">{p.note}</div>}</td><td>{p.quantity ?? ''}</td><td>{p.seller}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{p.file ? <a href="#" onClick={e => { e.preventDefault(); openDoc(p.file!); }}>{p.basis.charAt(0).toUpperCase() + p.basis.slice(1)}</a> : p.basis.charAt(0).toUpperCase() + p.basis.slice(1)}</td></tr>
+        ))}</tbody>
+      </table></div>
+    </section>
   );
 }
 

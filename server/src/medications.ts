@@ -32,5 +32,8 @@ export function medications(v: Vault) {
     return { date: r.date, drug: f.drug ?? r.text, dose: f.dose ?? null, route: f.route ?? null, frequency: f.frequency ?? null, duration: f.duration ?? null, status: f.status ?? null, document: r.document, author: r.author, file: r.file };
   });
 
-  return { today: latest, treatments, equipment, effects: { areas, rows: [...rows.values()] }, documents };
+  // what was bought, from invoices and order emails: evidence of buying, not of taking
+  const purchases = !v.has('purchases') ? [] : all(v.db, 'SELECT date, item, quantity, seller, basis, source_file, note FROM purchases ORDER BY date DESC').map(r => ({ date: r.date, item: r.item, quantity: r.quantity, seller: r.seller, basis: r.basis, file: r.source_file, note: r.note }));
+
+  return { today: latest, treatments, equipment, effects: { areas, rows: [...rows.values()] }, documents, purchases };
 }

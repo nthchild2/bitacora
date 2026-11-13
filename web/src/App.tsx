@@ -9,6 +9,7 @@ import { Imaging } from './screens/Imaging';
 import { Volume } from './screens/Volume';
 import { Body } from './screens/Body';
 import { Replay } from './screens/Replay';
+import { Mind } from './screens/Mind';
 import { Records } from './screens/Records';
 import { Summary } from './screens/Summary';
 import { Timeline } from './screens/Timeline';
@@ -24,7 +25,7 @@ import { DocPanel } from './components/DocPanel';
 
 const NAV: { label: string | null; items: { path: string; label: string; icon: IconName }[] }[] = [
   { label: null, items: [{ path: '/today', label: 'Home', icon: 'home' }, { path: '/compare', label: 'Trends', icon: 'trends' }, { path: '/timeline', label: 'Timeline', icon: 'clock' }, { path: '/replay', label: 'Replay', icon: 'play' }, { path: '/insights', label: 'Insights', icon: 'bulb' }] },
-  { label: 'Your body', items: [{ path: '/sleep', label: 'Sleep', icon: 'moon' }, { path: '/heart', label: 'Heart', icon: 'heart' }, { path: '/body', label: 'Body', icon: 'scale' }, { path: '/workouts', label: 'Workouts', icon: 'steps' }, { path: '/activity', label: 'Activity', icon: 'rings' }, { path: '/labs', label: 'Labs', icon: 'flask' }, { path: '/medications', label: 'Medications', icon: 'pill' }, { path: '/imaging', label: 'Imaging', icon: 'scan' }] },
+  { label: 'Your body', items: [{ path: '/sleep', label: 'Sleep', icon: 'moon' }, { path: '/heart', label: 'Heart', icon: 'heart' }, { path: '/body', label: 'Body', icon: 'scale' }, { path: '/mind', label: 'Mind', icon: 'mind' }, { path: '/workouts', label: 'Workouts', icon: 'steps' }, { path: '/activity', label: 'Activity', icon: 'rings' }, { path: '/labs', label: 'Labs', icon: 'flask' }, { path: '/medications', label: 'Medications', icon: 'pill' }, { path: '/imaging', label: 'Imaging', icon: 'scan' }] },
   { label: 'Records', items: [{ path: '/records', label: 'Documents', icon: 'doc' }, { path: '/summary', label: 'Profile', icon: 'user' }, { path: '/data', label: 'All data', icon: 'table' }] },
 ];
 const PATHS = [...NAV.flatMap(g => g.items.map(n => n.path)), '/visit', '/imaging/3d'];
@@ -82,6 +83,7 @@ export function App() {
         {overview && route.path === '/heart' && <Heart route={route} overview={overview} />}
         {overview && route.path === '/body' && <Body route={route} overview={overview} />}
         {overview && route.path === '/replay' && <Replay />}
+        {overview && route.path === '/mind' && <Mind />}
         {overview && route.path === '/insights' && <Insights route={route} />}
         {overview && route.path === '/visit' && <Visit route={route} />}
         {overview && route.path === '/workouts' && <Workouts route={route} />}

@@ -800,3 +800,25 @@ a.im-study { color: inherit; text-decoration: none; }
 .rp-path { border-top: 1px solid var(--line); } .rp-path .name { fill: var(--text-2); font-size: 12.5px; } .rp-path .val { fill: var(--text); font-size: 12.5px; font-weight: 650; }
 @media (max-width: 1180px) { .rp-cols { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .rp-head { grid-template-columns: 1fr; } .rp-date { font-size: 34px; } .rp-row { grid-template-columns: minmax(84px, 38%) minmax(0, 1fr) 62px; gap: 8px; } .rp-story { min-height: 0; } }
+
+/* Mind */
+.mn-tile:hover { transform: none; box-shadow: var(--elev); }
+.mn-tile .delta { margin-top: 8px; align-self: flex-start; }
+.mn-lanes .mn-h { fill: var(--text-2); font-size: 12px; font-weight: 650; }
+.mn-runs td { line-height: 1.4; } .mn-runs td:nth-child(5) { min-width: 170px; } .mn-runs td:nth-child(7) { min-width: 240px; font-size: 12.5px; }
+.mn-heat th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 550; color: var(--text); padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+.mn-heat td { padding: 7px 6px; min-width: 34px; }
+.mn-heatgrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 700px), 1fr)); }
+.mn-quiet { grid-template-columns: minmax(0, 3fr) minmax(380px, 2fr); }
+.mn-quiet th { white-space: normal; }
+@media (max-width: 1100px) { .mn-quiet { grid-template-columns: 1fr; } }
+.mn-words > div { display: grid; grid-template-columns: 170px 1fr; gap: 2px 18px; padding: 12px 0; border-top: 1px solid var(--line); }
+.mn-words > div:first-child { border-top: 0; }
+.mn-words time { font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; grid-row: span 2; }
+.mn-words p { margin: 0; font-size: 14px; line-height: 1.5; } .mn-words small { color: var(--text-3); font-size: 12px; }
+@media (max-width: 640px) { .mn-words > div { grid-template-columns: 1fr; } .mn-words time { grid-row: auto; } }
+/* Appointments and insurance in Records */
+.ap-row { cursor: default; } .ap-row .dc-what small { display: block; }
+.in-long { align-items: flex-start; } .in-long > :first-child { flex: none; width: 150px; } .in-long > :last-child { font-size: 13.5px; line-height: 1.45; }
+@media (max-width: 640px) { .in-long { flex-direction: column; gap: 4px; } .in-long > :first-child { width: auto; } }
+.hc.hc4 td:nth-child(1) { min-width: 110px; } .hc.hc4 td:nth-child(2), .hc.hc4 td:nth-child(3), .hc.hc4 td:nth-child(4) { min-width: 150px; }

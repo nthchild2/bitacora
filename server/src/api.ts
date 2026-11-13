@@ -13,6 +13,7 @@ import { activity, fitDay } from './activity.ts';
 import { volumes, volume } from './volume.ts';
 import { body } from './body.ts';
 import { replay } from './replay.ts';
+import { mind, appointments, claims, imported } from './mind.ts';
 
 type Row = Record<string, any>;
 type Q = URLSearchParams;
@@ -100,6 +101,10 @@ export const routes: Record<string, Handler> = {
   '/api/heart': v => heart(v),
   '/api/body': v => body(v),
   '/api/replay': v => replay(v),
+  '/api/mind': v => mind(v),
+  '/api/appointments': v => appointments(v),
+  '/api/claims': v => claims(v),
+  '/api/imported': v => imported(v),
   '/api/ecg': (v, q) => ecg(v, Number(q.get('id'))),
   '/api/heart/beats': (v, q) => beats(v, q.get('d') ?? ''),
   '/api/insights': v => insights(v),

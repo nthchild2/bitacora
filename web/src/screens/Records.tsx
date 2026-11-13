@@ -14,8 +14,18 @@ const COUNTED: Record<string, string> = { conflict: 'differ', partial: 'agree in
 const CHECK: Record<string, [string, string]> = { conflict: ['pill low', 'Differs'], partial: ['pill follow', 'Partly agrees'], filled: ['pill ok', 'Gap filled'], missing: ['pill high', 'Not in your history'] };
 interface StudyRow { date: string; type: string; name: string; result: string | null; source_file: string | null; state: string | null }
 interface StudiesData { studies: StudyRow[]; loose: { kind: string; path: string; title: string; note: string | null }[] }
-type Tab = 'documents' | 'studies' | 'notes' | 'sources';
-const TABS: Tab[] = ['documents', 'studies', 'notes', 'sources'];
+type Tab = 'documents' | 'studies' | 'appointments' | 'insurance' | 'notes' | 'sources';
+const TABS: Tab[] = ['documents', 'studies', 'appointments', 'insurance', 'notes', 'sources'];
+interface Appt { date: string; time: string | null; who: string; what: string | null; place: string | null; status: string; basis: string | null; source: string }
+interface ClaimLine { invoice: string | null; category: string | null; outcome: string | null; note: string | null; date: string | null; title: string | null; file: string | null }
+interface Claim { folio: string; kind: string | null; received: string | null; issued: string | null; diagnosis: string | null; hospital: string | null; procedure: string | null; doctor: string | null; notAuthorised: string | null;
+  submissions: { date: string | null; documents: number }[]; requests: { date: string | null; reason: string | null }[]; lines: ClaimLine[] }
+interface Imported { items: { id: string; category: string; date: string; title: string; certainty: string | null; status: string; placed: string; note: string | null }[];
+  conflicts: { topic: string; record: string; imported: string; left: string }[]; corrections: { topic: string; was: string; now: string; basis: string }[] }
+/** How sure an appointment is, as a pill: held, planned with no sign of how it ended, probable, or cancelled. */
+const SURE = (s: string): [string, string] => (/cancel/i.test(s) ? ['pill follow', 'Cancelled'] : /completed|took place/i.test(s) ? ['pill ok', 'Held'] : /probable/i.test(s) ? ['pill low', 'Probable'] : /moved/i.test(s) ? ['pill follow', 'Moved']
+  : /enquiry|looked up|offered/i.test(s) ? ['pill follow', cap(s)] : ['pill reported', 'Planned, outcome not known']);
+const OUTCOME: Record<string, string> = { paid: 'pill ok', refused: 'pill high', 'held back': 'pill low' };
 const STATE: Record<string, [string, string]> = { watch: ['pill low', 'Finding'], ok: ['pill ok', 'Clear'], missing: ['pill follow', 'No result on file'] };
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -29,12 +39,14 @@ export function Records({ route }: { route: Route; overview: Overview }) {
   return (
     <div className="page">
       <PageHead title="Documents">
-        <Segmented label="Section" value={tab} options={[['documents', 'Documents'], ['studies', 'Studies'], ['notes', 'Your notes'], ['sources', 'Sources']]} onChange={k => go('/records', { tab: k === 'documents' ? undefined : k }, true)} />
+        <Segmented label="Section" value={tab} options={[['documents', 'Documents'], ['studies', 'Studies'], ['appointments', 'Appointments'], ['insurance', 'Insurance'], ['notes', 'Your notes'], ['sources', 'Sources']]} onChange={k => go('/records', { tab: k === 'documents' ? undefined : k }, true)} />
       </PageHead>
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
       {tab === 'studies' && <Studies />}
-      {tab === 'notes' && <><Notes /><HistoryCheck /></>}
-      {tab === 'sources' && <Sources />}
+      {tab === 'appointments' && <Appointments />}
+      {tab === 'insurance' && <Insurance />}
+      {tab === 'notes' && <><Notes /><HistoryCheck /><ImportCheck /></>}
+      {tab === 'sources' && <><Sources /><ImportItems /></>}
     </div>
   );
 }
@@ -170,6 +182,146 @@ function HistoryCheck() {
           <tr key={i}><td><b style={{ fontWeight: 650 }}>{r.topic}</b></td><td>{r.history}</td><td>{r.record}</td><td style={{ whiteSpace: 'nowrap' }}>{CHECK[r.kind] && <i className={CHECK[r.kind][0]} style={{ fontStyle: 'normal' }}>{CHECK[r.kind][1]}</i>}</td></tr>
         ))}</tbody>
       </table></div>
+    </section>
+  );
+}
+
+/** Every appointment on record, newest first, with how sure each one is and where it is known from. */
+function Appointments() {
+  const { data } = useApi<Appt[]>('/api/appointments');
+  const [sure, setSure] = useState('All');
+  const [year, setYear] = useState<string | null>(null);
+  if (!data) return <p className="muted">Loading…</p>;
+  if (!data.length) return <section className="surface empty">No appointments in this record.</section>;
+  const label = (a: Appt) => SURE(a.status)[1];
+  const kinds = [...data.reduce((m, a) => m.set(label(a), (m.get(label(a)) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  const bySure = data.filter(a => sure === 'All' || label(a) === sure);
+  const years = [...new Set(data.map(a => a.date.slice(0, 4)))].sort().reverse();
+  const most = Math.max(1, ...years.map(y => bySure.filter(a => a.date.startsWith(y)).length));
+  const rows = bySure.filter(a => !year || a.date.startsWith(year));
+  const groups: [string, Appt[]][] = [];
+  for (const a of rows) { const y = a.date.slice(0, 4); if (groups[groups.length - 1]?.[0] === y) groups[groups.length - 1][1].push(a); else groups.push([y, [a]]); }
+  return (
+    <>
+      <section className="surface dc-top">
+        <div className="dc-years" role="group" aria-label="Year">
+          {years.map(y => { const n = bySure.filter(a => a.date.startsWith(y)).length; return (
+            <button key={y} aria-pressed={year === y} disabled={!n} onClick={() => setYear(year === y ? null : y)} title={`${n} appointments`}><i style={{ height: `${Math.max(n ? 6 : 0, (n / most) * 100)}%` }} /><b>{n}</b><span>{y}</span></button>); })}
+        </div>
+        <div className="dc-kinds" role="group" aria-label="How sure">
+          <button className="chipbtn" aria-pressed={sure === 'All'} onClick={() => setSure('All')}>All<span>{data.length}</span></button>
+          {kinds.map(([k, n]) => <button key={k} className="chipbtn" aria-pressed={sure === k} onClick={() => setSure(sure === k ? 'All' : k)}>{k}<span>{n}</span></button>)}
+        </div>
+      </section>
+      <section className="surface">
+        {groups.map(([y, as]) => (
+          <div key={y} className="dc-group">
+            <h3>{y}<span>{as.length}</span></h3>
+            <div className="dc-list">
+              {as.map((a, i) => (
+                <div key={i} className="dc-row ap-row">
+                  <time><b>{+a.date.slice(8, 10)}</b>{MON[+a.date.slice(5, 7) - 1]}</time>
+                  <span className="dc-what"><b>{a.who}</b><small>{[a.time, a.what && cap(a.what), a.place].filter(Boolean).join(' · ')}</small><small className="muted">{[a.source, a.basis].filter(Boolean).join(' · ')}</small></span>
+                  <span className="dc-read"><i className={SURE(a.status)[0]} style={{ fontStyle: 'normal' }}>{SURE(a.status)[1]}</i></span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+        {!rows.length && <div className="empty">No appointments match.</div>}
+      </section>
+    </>
+  );
+}
+
+/** What was claimed from an insurer, folio by folio: what was sent, what was asked for, and how each line was settled. */
+function Insurance() {
+  const { data } = useApi<Claim[]>('/api/claims');
+  if (!data) return <p className="muted">Loading…</p>;
+  if (!data.length) return <section className="surface empty">No insurance claims in this record.</section>;
+  return (
+    <>
+      {data.map(c => (
+        <section key={c.folio} className="surface">
+          <header><h2>{cap(c.kind ?? 'Claim')}</h2><span>{[c.received && `received ${fmtDate(c.received)}`, c.issued && `issued ${fmtDate(c.issued)}`].filter(Boolean).join(' · ')}</span></header>
+          <div className="kv-row"><span className="muted">Folio</span><span className="kv-right num">{c.folio}</span></div>
+          {c.diagnosis && <div className="kv-row"><span className="muted">Diagnosis</span><span className="kv-right">{c.diagnosis}</span></div>}
+          {c.hospital && <div className="kv-row"><span className="muted">Hospital</span><span className="kv-right">{c.hospital}</span></div>}
+          {c.doctor && <div className="kv-row"><span className="muted">Treating doctor</span><span className="kv-right">{c.doctor}</span></div>}
+          {c.procedure && <div className="kv-row in-long"><span className="muted">Authorised</span><span>{c.procedure}</span></div>}
+          {c.notAuthorised && <div className="kv-row in-long"><span className="muted">Not authorised</span><span>{c.notAuthorised}</span></div>}
+          {c.submissions.length > 0 && <div className="kv-row"><span className="muted">Sent</span><span className="kv-right">{c.submissions.map(s => `${s.documents} ${s.documents === 1 ? 'document' : 'documents'}${s.date ? ` on ${fmtDate(s.date)}` : ''}`).join(' · ')}</span></div>}
+          {c.requests.map((r, i) => <div key={i} className="kv-row in-long"><span className="muted">Asked for{r.date ? ` · ${fmtDate(r.date)}` : ''}</span><span>{r.reason}</span></div>)}
+          {c.lines.length > 0 && (
+            <div className="table-wrap" style={{ marginTop: 12 }}><table>
+              <thead><tr><th>Invoice</th><th>What</th><th>Insurer's category</th><th>Outcome</th><th>Insurer's note</th></tr></thead>
+              <tbody>{c.lines.map((l, i) => (
+                <tr key={i}><td style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{l.file ? <DocLink file={l.file}>{l.invoice}</DocLink> : l.invoice}</td>
+                  <td>{l.title ?? ''}{l.date && <div className="muted small">{fmtDate(l.date)}</div>}</td><td>{l.category ?? ''}</td>
+                  <td>{l.outcome && <i className={OUTCOME[l.outcome] ?? 'pill follow'} style={{ fontStyle: 'normal' }}>{cap(l.outcome)}</i>}</td><td className="muted">{l.note ?? ''}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** Where something brought in from another collection disagrees with the record: both sides, and how the pair was left. */
+function ImportCheck() {
+  const { data } = useApi<Imported>('/api/imported');
+  if (!data || (!data.conflicts.length && !data.corrections.length)) return null;
+  return (
+    <>
+      {data.conflicts.length > 0 && (
+        <section className="surface">
+          <header><h2>Open questions from the import</h2><span>{data.conflicts.length}</span></header>
+          <div className="table-wrap"><table className="hc hc4">
+            <thead><tr><th>Topic</th><th>The record has</th><th>The import says</th><th>Left as</th></tr></thead>
+            <tbody>{data.conflicts.map((r, i) => <tr key={i}><td><b style={{ fontWeight: 650 }}>{r.topic}</b></td><td>{r.record}</td><td>{r.imported}</td><td className="muted">{r.left}</td></tr>)}</tbody>
+          </table></div>
+        </section>
+      )}
+      {data.corrections.length > 0 && (
+        <section className="surface">
+          <header><h2>Corrected</h2><span>{data.corrections.length}</span></header>
+          <div className="table-wrap"><table className="hc hc4">
+            <thead><tr><th>Topic</th><th>Was</th><th>Now</th><th>Shown by</th></tr></thead>
+            <tbody>{data.corrections.map((r, i) => <tr key={i}><td><b style={{ fontWeight: 650 }}>{r.topic}</b></td><td>{r.was}</td><td>{r.now}</td><td className="muted">{r.basis}</td></tr>)}</tbody>
+          </table></div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Every item brought in from another collection, with what was done with it. */
+function ImportItems() {
+  const { data } = useApi<Imported>('/api/imported');
+  const [open, setOpen] = useState(false);
+  if (!data?.items.length) return null;
+  const count = (s: string) => data.items.filter(x => x.status === s).length;
+  const states = [...new Set(data.items.map(x => x.status))];
+  const cats = [...new Set(data.items.map(x => x.category))];
+  return (
+    <section className="surface">
+      <header><h2>Brought in from another collection</h2><span>{data.items.length} items · {states.map(s => `${count(s)} ${s}`).join(' · ')}</span></header>
+      <div className="table-wrap"><table>
+        <thead><tr><th>Kind</th><th className="num">Items</th><th>Where they went</th></tr></thead>
+        <tbody>{cats.map(c => { const xs = data.items.filter(x => x.category === c); return (
+          <tr key={c}><td><b style={{ fontWeight: 650 }}>{cap(c)}</b></td><td className="num">{xs.length}</td><td>{[...new Set(xs.flatMap(x => x.placed.split('; ')))].join(' · ')}</td></tr>); })}</tbody>
+      </table></div>
+      <button className="chipbtn" style={{ marginTop: 12 }} onClick={() => setOpen(o => !o)}>{open ? 'Hide the items' : `Show all ${data.items.length}`}</button>
+      {open && (
+        <div className="table-wrap" style={{ marginTop: 12 }}><table>
+          <thead><tr><th>Date</th><th>Item</th><th>Status</th><th>Where it went</th></tr></thead>
+          <tbody>{data.items.map(x => (
+            <tr key={x.id}><td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDate(x.date)}</td><td><b style={{ fontWeight: 650 }}>{x.title}</b>{(x.note || x.certainty) && <div className="muted small">{x.note ?? x.certainty}</div>}</td>
+              <td style={{ whiteSpace: 'nowrap' }}><i className={x.status === 'imported' ? 'pill ok' : 'pill low'} style={{ fontStyle: 'normal' }}>{cap(x.status)}</i></td><td>{x.placed}</td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
     </section>
   );
 }

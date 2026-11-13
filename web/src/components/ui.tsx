@@ -28,6 +28,7 @@ const PATHS = {
   chevron: <path d="M9 6l6 6-6 6" />,
   table: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M3 10h18M3 15h18M10 4v16" /></>,
   rings: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /></>,
+  mind: <><path d="M12 5a3.5 3.5 0 0 0-6.4 1.6A3.6 3.6 0 0 0 4 12.5 3.6 3.6 0 0 0 7 18a3 3 0 0 0 5 .6z" /><path d="M12 5a3.5 3.5 0 0 1 6.4 1.6A3.6 3.6 0 0 1 20 12.5 3.6 3.6 0 0 1 17 18a3 3 0 0 1-5 .6" /></>,
   play: <><circle cx="12" cy="12" r="9" /><path d="M10 8.5l5.5 3.5-5.5 3.5z" /></>,
 };
 export type IconName = keyof typeof PATHS;
