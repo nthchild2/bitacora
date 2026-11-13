@@ -6,13 +6,7 @@ The app reads a **vault**: one person's health database, built by the import pip
 
 ## Run it
 
-You need Node 26, and [vault-kit](../vault-kit) in a folder beside this one. The kit holds the design and the server core that Bitácora shares with other viewers; for now Bitácora uses it from that local folder, so build it first:
-
-```bash
-npm --prefix ../vault-kit install
-```
-
-Then:
+You need Node 26, and access to [vault-kit](https://github.com/nthchild2/vault-kit), the private repository that holds the design and the server core Bitácora shares with other viewers. `npm install` fetches it at a fixed version and builds it.
 
 ```bash
 npm install
@@ -28,7 +22,7 @@ npm run dev
 
 Then open http://127.0.0.1:5173.
 
-After a change to the kit, run `npm run build` in its folder. Once the kit has a home that a version can be fetched from, the two `"vault-kit": "file:../../vault-kit"` lines in `web/package.json` and `server/package.json` become a fixed version (a git tag), and Bitácora only changes when that version is moved.
+Bitácora names the kit at a tag (`"vault-kit": "git+https://github.com/nthchild2/vault-kit.git#v0.2.0"` in `web/package.json` and `server/package.json`), so it only changes when that tag is moved to a newer one. To try a change to the kit before it is tagged, point both lines at the local folder (`file:../../vault-kit`) and follow "Use it in an app" in the kit's README.
 
 - **API server:** `server/`, on 127.0.0.1:4317, built on the kit's server core (`vault-kit/server`). It opens the vault read-only. On first run, and whenever the vault file changes, it builds a cache of daily summaries in `~/.bitacora/cache/`, outside the vault. That takes a few seconds.
 - **Web app:** `web/`, built with Vite, React and TypeScript on the kit's shell, controls and charts (`vault-kit/ui`). Charts are hand-built SVG using d3 scales.
@@ -46,7 +40,7 @@ After a change to the kit, run `npm run build` in its folder. Once the kit has a
 
 ## Design rules
 
-The rules every screen follows are in the kit's [DESIGN.md](../vault-kit/DESIGN.md). In short:
+The rules every screen follows are in the kit's [DESIGN.md](https://github.com/nthchild2/vault-kit/blob/main/DESIGN.md). In short:
 
 - Colours are roles. The neutral ones (page, card, text, brand, status, the eight series colours) are defined in the kit's `styles/tokens.css`; the health roles (a colour for heart, sleep, breathing, movement, body and labs, the sleep stages, the hero block) are defined in `web/src/ui.css`. Light and dark are each chosen, not inverted. The eight series colours pass the colour-blindness checks in both modes.
 - No dual axes. Measures with different units go on separate lanes that share the time axis.
