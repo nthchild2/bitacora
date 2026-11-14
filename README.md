@@ -22,7 +22,7 @@ npm run dev
 
 Then open http://127.0.0.1:5173.
 
-Bitácora names the kit at a tag (`"vault-kit": "git+https://github.com/nthchild2/vault-kit.git#v0.2.0"` in `web/package.json` and `server/package.json`), so it only changes when that tag is moved to a newer one. To try a change to the kit before it is tagged, point both lines at the local folder (`file:../../vault-kit`) and follow "Use it in an app" in the kit's README.
+Bitácora names the kit at a tag (`"vault-kit": "git+https://github.com/nthchild2/vault-kit.git#v0.3.0"` in `web/package.json` and `server/package.json`), so it only changes when that tag is moved to a newer one. To try a change to the kit before it is tagged, point both lines at the local folder (`file:../../vault-kit`) and follow "Use it in an app" in the kit's README.
 
 - **API server:** `server/`, on 127.0.0.1:4317, built on the kit's server core (`vault-kit/server`). It opens the vault read-only. On first run, and whenever the vault file changes, it builds a cache of daily summaries in `~/.bitacora/cache/`, outside the vault. That takes a few seconds.
 - **Web app:** `web/`, built with Vite, React and TypeScript on the kit's shell, controls and charts (`vault-kit/ui`). Charts are hand-built SVG using d3 scales.
@@ -31,12 +31,26 @@ Bitácora names the kit at a tag (`"vault-kit": "git+https://github.com/nthchild
 
 ## Screens
 
-| Screen | Status |
+| Screen | What it shows |
 |---|---|
-| Today | Pinned measures with 7-day averages and trends, what to act on, latest lab panel, data coverage |
-| Compare | Any measures on aligned lanes over one time axis. Medication and care rows, a shared hover readout, drag to zoom, smoothing, saved views, a table view |
-| Labs | Every test on every draw, coloured against the range printed on its report. Results in words. Each cell opens its source report |
-| Timeline, Medications, Sleep, Heart, Insights, Imaging, Records, Visit prep | Next |
+| Home | Last night, the pinned measures for a week, month or year, what needs attention, the latest labs outside their range, and what is being taken now |
+| Trends | Any measures on separate lanes over one time axis, with treatment and event rows above them. A shared hover readout, drag to zoom, daily readings with an optional running average, saved views, and a table view |
+| Timeline | The whole record as a strip to move along, every entry beside what surrounded it, documented and reported apart |
+| Replay | The record played forward visit by visit: lab results, body measures and devices, and results outside their range |
+| Insights | What changed against the 90 days before or a year ago, measures that move together, year against year, and tests not repeated in over a year |
+| Sleep | Stages per night and by month, every night on a clock or a calendar, one night breath by breath, blood oxygen, the sleep test and the breathing machine with its settings |
+| Heart | Blood pressure, heart rate by hour and month, still and moving, readings from visits, what the watch flagged, ECG recordings and a day beat by beat |
+| Body | Body composition, glucose meter readings, and sound around you |
+| Mind | Treatment and sessions over time, health searching and its themes, quiet hours at night against measured sleep, the person’s own words, and what an insurer excluded |
+| Workouts | Every workout by kind and source, and one workout with its route, optionally over a street map |
+| Activity | Goals met per day and by month, hours stood by time of day, and a day from the fitness band |
+| Labs | Every test on every draw by panel, coloured against the range printed on its report, results in words, and each result linked to its source report |
+| Medications | Every treatment on a shared time axis, equipment, reported effects, what documents say, and what was bought |
+| Imaging | Every scan and its report, slice by slice, and a 3D view for series fine enough to build one |
+| Documents | Documents with their facts and full text, studies, appointments, insurance, the person’s notes and open questions, and every source of the record |
+| Profile | Conditions, background, surgeries, devices, care team and contacts, each marked with how it is known |
+| All data | Every table and view in the vault, any page of any one, and which tables no screen shows yet |
+| Visit prep | One page with what matters for an appointment, ready to print |
 
 ## Design rules
 

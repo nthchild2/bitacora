@@ -8,15 +8,13 @@
     "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
-    "d3-array": "3.2.4",
     "d3-scale": "4.0.2",
     "d3-shape": "3.2.0",
     "react": "19.1.10",
     "react-dom": "19.1.10",
-    "vault-kit": "git+https://github.com/nthchild2/vault-kit.git#v0.2.0"
+    "vault-kit": "git+https://github.com/nthchild2/vault-kit.git#v0.3.0"
   },
   "devDependencies": {
-    "@types/d3-array": "3.2.1",
     "@types/d3-scale": "4.0.9",
     "@types/d3-shape": "3.2.0",
     "@types/react": "19.1.10",

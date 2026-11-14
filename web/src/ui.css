@@ -61,12 +61,6 @@
 .weekbars > div { flex: 1; min-width: 2px; position: relative; border-radius: 5px 5px 2px 2px; background: color-mix(in srgb, var(--text) 24%, transparent); }
 .weekbars > div > i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 5px 5px 2px 2px; background: var(--c-air); }
 .weekbars > div:hover { outline: 2px solid var(--text); outline-offset: 1px; }
-.stackbar { display: flex; gap: 3px; height: 16px; margin-bottom: 6px; }
-.stackbar i { display: block; min-width: 4px; border-radius: 5px; }
-.factchips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.factchip { font-size: 12.5px; padding: 5px 11px; border-radius: 99px; background: var(--fill); color: var(--text-2); white-space: nowrap; }
-.factchip b { color: var(--text); }
-.rowlabel { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
 
 /* ── lab range row ── */
 .labrow { display: grid; grid-template-columns: minmax(120px, 170px) 104px minmax(80px, 1fr) 62px; gap: 14px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); font-size: 14px; color: inherit; }
