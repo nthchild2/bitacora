@@ -12,7 +12,7 @@
     "d3-shape": "3.2.0",
     "react": "19.1.10",
     "react-dom": "19.1.10",
-    "vault-kit": "git+https://github.com/nthchild2/vault-kit.git#v0.3.0"
+    "vault-kit": "git+https://github.com/nthchild2/vault-kit.git#v0.3.1"
   },
   "devDependencies": {
     "@types/d3-scale": "4.0.9",
