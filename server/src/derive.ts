@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { APPLE_DETAILS, APPLE_EVENTS, APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
 
 type Row = Record<string, any>;
-const CACHE_VERSION = 9;
+const CACHE_VERSION = 10;
 
 export function cacheIsCurrent(cache: DatabaseSync, stamp: string): boolean {
   try {
@@ -102,6 +102,20 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
     addDaily(cp('ahi', 'Events per hour on the mask (AHI)', 'events/h', 1, 'mean'), usable.map(r => ({ day: r.day, value: (r.central + r.obstructive + r.hypopnea + r.apnea_unclassified) / (r.mask_minutes / 60) })));
     addDaily(cp('central', 'Central apneas per hour', 'events/h', 1, 'mean'), usable.map(r => ({ day: r.day, value: r.central / (r.mask_minutes / 60) })));
     addDaily(cp('obstructive', 'Obstructive apneas per hour', 'events/h', 1, 'mean'), usable.map(r => ({ day: r.day, value: r.obstructive / (r.mask_minutes / 60) })));
+    // Time spent at the highest pressure the machine was allowed to give, on nights in automatic mode. A night before the first setting on record takes the earliest one.
+    if (has('cpap_pld') && has('cpap_str')) {
+      const set = (sig: string) => vault.prepare("SELECT date, value FROM cpap_str WHERE signal=? AND idx=0 AND value >= 0 ORDER BY date").all(sig) as Row[];
+      const at = (rows: Row[], d: string) => { let x = rows[0]; for (const r of rows) { if (r.date > d) break; x = r; } return x?.value as number | undefined; };
+      const modes = set('Mode'), maxes = set('S.AS.MaxPress'), mins = new Map(rows.map(r => [r.day as string, r.mask_minutes as number]));
+      const out: { day: string; value: number }[] = [];
+      for (const limit of new Set(maxes.map(r => r.value as number))) {
+        for (const r of vault.prepare(`SELECT s.night AS day, 1.0 * sum(p.Press >= ?) / count(*) AS share FROM cpap_pld p JOIN cpap_sessions s ON s.id=p.session_id
+            WHERE s.kind='PLD' AND p.Press IS NOT NULL GROUP BY s.night`).all(limit - 0.2) as Row[]) {
+          if (at(maxes, r.day) === limit && Math.round(at(modes, r.day) ?? 0) > 0 && mins.has(r.day)) out.push({ day: r.day, value: r.share * mins.get(r.day)! });
+        }
+      }
+      if (out.length) addDaily(cp('at_limit', "Minutes at the machine's pressure limit", 'min', 0), out.sort((a, b) => a.day.localeCompare(b.day)));
+    }
   }
   if (has('cpap_str')) {
     for (const [sig, info] of Object.entries(CPAP_STR)) {

@@ -155,7 +155,23 @@ export function sleep(v: Vault) {
   });
 }
 
-/** One night, minute by minute: stages, heart rate, blood oxygen, and the machine's pressure, leak and events. */
+/** The pressure a machine was set to deliver on a night: its lowest and highest in automatic mode, or the one fixed pressure.
+ *  The daily summary may start after the first nights on record; those take the earliest setting known, and `since` says which day that was. */
+export function pressureRange(v: Vault, d: string) {
+  if (!v.has('cpap_str')) return null;
+  const val = (sig: string) => {
+    const on = all(v.db, 'SELECT date, value FROM cpap_str WHERE signal=? AND idx=0 AND value >= 0 AND date <= ? ORDER BY date DESC LIMIT 1', sig, d)[0];
+    return on ? { value: on.value as number, since: null as string | null } : (r => (r ? { value: r.value as number, since: r.date as string } : null))(all(v.db, 'SELECT date, value FROM cpap_str WHERE signal=? AND idx=0 AND value >= 0 ORDER BY date LIMIT 1', sig)[0]);
+  };
+  const mode = val('Mode');
+  if (!mode) return null;
+  if (Math.round(mode.value) === 0) { const p = val('S.C.Press'); return p ? { min: p.value, max: p.value, fixed: true, since: p.since } : null; }
+  const min = val('S.AS.MinPress'), max = val('S.AS.MaxPress');
+  return min && max ? { min: min.value, max: max.value, fixed: false, since: max.since } : null;
+}
+
+/** One night, minute by minute: stages, heart rate, blood oxygen, and the machine's pressure, leak and events.
+ *  Pressure is what the machine delivered. The pressure measured at the mask reads lower whenever the machine eases off as the person breathes out. */
 export function sleepNight(v: Vault, d: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { missing: true };
   const n = nights(v).get(d);
@@ -167,12 +183,12 @@ export function sleepNight(v: Vault, d: string) {
     }
     return [...acc].sort((a, b) => a[0] - b[0]).map(([k, [s, c]]) => [k, Math.round((s / c) * 10) / 10]);
   };
-  const machine = !v.has('cpap_pld') ? [] : all(v.db, `SELECT substr(p.time,1,16) AS m, avg(p.MaskPress) AS press, avg(p.Leak) AS leak, avg(p.RespRate) AS rr
+  const machine = !v.has('cpap_pld') ? [] : all(v.db, `SELECT substr(p.time,1,16) AS m, avg(coalesce(p.Press, p.MaskPress)) AS press, avg(p.Leak) AS leak, avg(p.RespRate) AS rr
       FROM cpap_pld p JOIN cpap_sessions s ON s.id=p.session_id WHERE s.kind='PLD' AND s.start >= ? AND s.start < ? GROUP BY 1 ORDER BY 1`, from, to)
     .map(r => [Math.floor(minute(r.m + ':00', d)), r.press == null ? null : Math.round(r.press * 100) / 100, r.leak == null ? null : Math.round(r.leak * 60 * 10) / 10, r.rr == null ? null : Math.round(r.rr * 10) / 10]);
   const spo2Scale = v.has('records') && (all(v.db, "SELECT max(value) AS m FROM records WHERE type='OxygenSaturation'")[0]?.m ?? 100) <= 1 ? 100 : 1;
   return {
     d, stages: n?.stages ?? [], mask: n?.mask ?? [], events: n?.events ?? [],
-    hr: v.has('records') ? perMinute('HeartRate') : [], spo2: v.has('records') ? perMinute('OxygenSaturation', spo2Scale) : [], machine,
+    hr: v.has('records') ? perMinute('HeartRate') : [], spo2: v.has('records') ? perMinute('OxygenSaturation', spo2Scale) : [], machine, pressure: pressureRange(v, d),
   };
 }
