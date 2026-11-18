@@ -19,6 +19,7 @@ import { Visit } from './screens/Visit';
 import { Workouts } from './screens/Workouts';
 import { Activity } from './screens/Activity';
 import { DocPanel } from './components/DocPanel';
+import { ScreenBoundary } from './components/ScreenBoundary';
 
 const NAV: NavGroup[] = [
   { label: null, items: [{ path: '/today', label: 'Home', icon: 'home' }, { path: '/compare', label: 'Trends', icon: 'trends' }, { path: '/timeline', label: 'Timeline', icon: 'clock' }, { path: '/replay', label: 'Replay', icon: 'play' }, { path: '/insights', label: 'Insights', icon: 'bulb' }] },
@@ -43,6 +44,7 @@ export function App() {
     <Shell brand={{ name: 'Bitácora', mark: 'b', path: '/today' }} nav={NAV} path={route.path} tools={tools} after={<DocPanel />}
       railCard={<><b>Seeing a doctor soon?</b>One page with what matters, ready to print.<a className="button" href={href('/visit')}>Prepare a visit</a></>}>
       {error && <div className="surface">The API isn't answering. Start it with <code>npm run dev</code> and check that <code>VAULT_DB</code> points to a vault database.</div>}
+      <ScreenBoundary key={route.path}>
       {overview && route.path === '/today' && <Home route={route} overview={overview} />}
       {overview && route.path === '/compare' && <Compare route={route} overview={overview} />}
       {overview && route.path === '/labs' && <Labs overview={overview} />}
@@ -63,6 +65,7 @@ export function App() {
       {overview && route.path === '/data' && <DataBrowser route={route} />}
       {overview && route.path === '/records' && <Records route={route} overview={overview} />}
       {overview && !PATHS.includes(route.path) && <div className="page"><h1>Not found</h1><p className="muted">There is no screen at this address.</p></div>}
+      </ScreenBoundary>
     </Shell>
   );
 }

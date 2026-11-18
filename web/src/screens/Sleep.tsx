@@ -47,6 +47,8 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
   const lastBoth = useMemo(() => [...(data?.nights ?? [])].reverse().find(n => n.mask > 60 && n.asleep > 120)?.d ?? data?.nights[data.nights.length - 1]?.d, [data]);
   const picked = route.q.get('n') ?? lastBoth ?? null;
   if (!data) return <><PageHead title="Sleep" /><p className="muted">Loading…</p></>;
+  if (!data.nights.length) return <div className="page"><PageHead title="Sleep" /><section className="surface empty">No sleep in this record.</section></div>;
+  const machine = data.nights.some(n => n.mask > 0);   // a breathing machine's nights are on record; without one, none of its parts are shown
 
   const slept = nights.filter(n => n.asleep > 0), used = nights.filter(n => n.mask > 0);
   const span = nights.length ? Math.round((t(nights[nights.length - 1].d) - t(nights[0].d)) / DAY) + 1 : 0;
@@ -73,11 +75,15 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
               <div className="caption"><Badge icon="moon" color="var(--hero-accent)" />Sleep per night · {SPAN[range]}</div>
               <div className="big">{Math.floor(asleepAvg / 60)}<small>h</small>{String(Math.round(asleepAvg % 60)).padStart(2, '0')}<small>m</small></div>
             </div>
-            <div className="herofigs">
+            {machine ? <div className="herofigs">
               <div className="herofig"><span>Nights with the mask</span><b>{span ? `${Math.round((used.length / span) * 100)}%` : '–'}</b><small>{used.length} of {span} nights</small></div>
               <div className="herofig"><span>Mask time on nights used</span><b>{used.length ? dur((maskH * 60) / used.length) : '–'}</b><small>{used.filter(n => n.mask >= 240).length} nights of 4 hours or more</small></div>
               <div className="herofig"><span>Events per hour on the mask</span><b>{maskH > 1 ? fmtNum(events / maskH, 1) : '–'}</b><small>{events.toLocaleString('en-US')} events in {Math.round(maskH)} hours</small></div>
-            </div>
+            </div> : <div className="herofigs">
+              <div className="herofig"><span>Nights recorded</span><b>{slept.length}</b><small>of {span} in this period</small></div>
+              <div className="herofig"><span>Nights of 7 hours or more</span><b>{slept.length ? `${Math.round((slept.filter(n => n.asleep >= 420).length / slept.length) * 100)}%` : '–'}</b><small>{slept.filter(n => n.asleep >= 420).length} of {slept.length} nights</small></div>
+              <div className="herofig"><span>Shortest night</span><b>{shortest ? dur(shortest.asleep) : '–'}</b><small>{shortest ? fmtShort(shortest.d) : ''}</small></div>
+            </div>}
           </div>
           <Coverage nights={slept} today={today} />
           {both.length > 0 && (
@@ -113,24 +119,24 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
         </section>
       </div>
 
-      <StatTiles ids={['sleep:asleep', 'sleep:deep', 'cpap:hours', 'cpap:ahi']} today={overview.today} period={range === '3m' ? 'quarter' : range === '6m' ? 'half' : 'year'} />
+      <StatTiles ids={machine ? ['sleep:asleep', 'sleep:deep', 'cpap:hours', 'cpap:ahi'] : ['sleep:asleep', 'sleep:deep', 'sleep:rem', 'apple:OxygenSaturation']} today={overview.today} period={range === '3m' ? 'quarter' : range === '6m' ? 'half' : 'year'} />
 
       <section className="surface">
         <div className="surface-head"><h2>Every night</h2>
           <div className="factchips">
-            {view === 'clock'
-              ? <div className="legend"><span><i className="swatch" style={{ background: 'color-mix(in srgb, var(--c-sleep) 42%, transparent)' }} />Asleep</span><span><i className="swatch" style={{ background: 'var(--c-air)' }} />Mask on</span></div>
+            {view === 'clock' || !machine
+              ? <div className="legend"><span><i className="swatch" style={{ background: 'color-mix(in srgb, var(--c-sleep) 42%, transparent)' }} />Asleep</span>{machine && <span><i className="swatch" style={{ background: 'var(--c-air)' }} />Mask on</span>}</div>
               : <div className="legend"><span><i className="swatch" style={{ background: 'var(--c-air)' }} />More hours on the mask</span><span><i className="swatch" style={{ background: 'transparent', boxShadow: 'inset 0 0 0 1.5px var(--text)' }} />5 or more events an hour</span></div>}
-            <Segmented label="View" value={view} options={[['clock', 'Clock'], ['calendar', 'Calendar']]} onChange={v => set({ v })} />
+            {machine && <Segmented label="View" value={view} options={[['clock', 'Clock'], ['calendar', 'Calendar']]} onChange={v => set({ v })} />}
           </div>
         </div>
-        {view === 'clock'
+        {view === 'clock' || !machine
           ? <NightsChart nights={nights} picked={picked} onPick={d => set({ n: d })} from={nights.length ? t(nights[0].d) : today - 30 * DAY} to={today} />
           : <MaskCalendar nights={nights} onPick={d => set({ n: d })} />}
       </section>
 
       {picked && <OneNight d={picked} all={data.nights} onPick={d => set({ n: d })} />}
-      {picked && <Breathing key={picked} d={picked} />}
+      {picked && machine && <Breathing key={picked} d={picked} />}
 
       <div className="grid g2">
         <section className="surface"><div className="surface-head"><h2>Stages by month</h2><Legend items={['AsleepDeep', 'AsleepCore', 'AsleepREM', 'Awake'].map(k => [STAGE[k].label, STAGE[k].color])} /></div><StagesByMonth nights={data.nights} /></section>
@@ -171,6 +177,7 @@ export function Sleep({ route, overview }: { route: Route; overview: Overview })
           )}
         </div>
       )}
+      {!machine && <p className="muted small">Bitácora can also read the card from a CPAP machine. When one is added, its nights appear here.</p>}
     </div>
   );
 }
@@ -187,12 +194,12 @@ function Coverage({ nights, today }: { nights: Night[]; today: number }) {
     <div className="grow">
       <div className="weekbars" role="img" aria-label={`Average time asleep and time asleep with the mask on, ${byMonth ? 'month by month' : 'week by week'}`}>
         {bars.map(b => (
-          <div key={b.from} style={{ height: `${(b.asleep / max) * 100}%` }} title={`${fmtShort(b.from)} – ${fmtDate(b.to)}: asleep ${dur(b.asleep)} a night, ${dur(b.covered)} with the mask on`}>
+          <div key={b.from} style={{ height: `${(b.asleep / max) * 100}%` }} title={`${fmtShort(b.from)} – ${fmtDate(b.to)}: asleep ${dur(b.asleep)} a night${b.covered > 0 ? `, ${dur(b.covered)} with the mask on` : ''}`}>
             <i style={{ height: `${(b.covered / (b.asleep || 1)) * 100}%` }} />
           </div>
         ))}
       </div>
-      <div className="axisrow"><span>{fmtDate(bars[0].from)}</span><span>{byMonth ? 'Monthly' : 'Weekly'} averages · pale: asleep · solid: asleep with the mask on</span><span>{fmtDate(bars[bars.length - 1].to)}</span></div>
+      <div className="axisrow"><span>{fmtDate(bars[0].from)}</span><span>{byMonth ? 'Monthly' : 'Weekly'} averages{nights.some(n => n.mask > 0) ? ' · pale: asleep · solid: asleep with the mask on' : ' of time asleep'}</span><span>{fmtDate(bars[bars.length - 1].to)}</span></div>
     </div>
   );
 }
@@ -230,7 +237,7 @@ function NightsChart({ nights, picked, onPick, from, to }: { nights: Night[]; pi
         <div className="tip" style={{ left: Math.min(hover.x + 14, innerWidth - 240), top: Math.min(hover.y + 16, innerHeight - 130) }}>
           <div style={{ fontWeight: 650 }}>Night of {fmtDate(hover.n.d)}</div>
           <div className="t-date" style={{ margin: '2px 0 0' }}>Asleep {hover.n.asleep ? hours(hover.n.asleep) : 'not recorded'}</div>
-          <div className="t-date" style={{ margin: 0 }}>Mask {hover.n.mask ? hours(hover.n.mask) : 'not used'}{hover.n.asleep > 0 && hover.n.mask > 0 ? ` · ${Math.round((hover.n.covered / hover.n.asleep) * 100)}% of sleep` : ''}</div>
+          {nights.some(n => n.mask > 0) && <div className="t-date" style={{ margin: 0 }}>Mask {hover.n.mask ? hours(hover.n.mask) : 'not used'}{hover.n.asleep > 0 && hover.n.mask > 0 ? ` · ${Math.round((hover.n.covered / hover.n.asleep) * 100)}% of sleep` : ''}</div>}
           {ahi(hover.n) != null && <div className="t-date" style={{ margin: 0 }}>{fmtNum(ahi(hover.n), 1)} events per hour</div>}
         </div>
       )}
@@ -270,7 +277,7 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
         <h2>Night of {WEEKDAY[new Date(t(d)).getUTCDay()]} {fmtDate(d)}</h2>
         <div className="factchips">
           {night && <span className="factchip">{night.asleep ? <>Asleep <b>{dur(night.asleep)}</b></> : 'No sleep recorded'}</span>}
-          {night && <span className="factchip">{night.mask ? <>Mask on <b>{dur(night.mask)}</b></> : 'Mask not used'}</span>}
+          {night && all.some(n => n.mask > 0) && <span className="factchip">{night.mask ? <>Mask on <b>{dur(night.mask)}</b></> : 'Mask not used'}</span>}
           {night && night.asleep > 0 && night.mask > 0 && <span className="factchip"><b>{Math.round((night.covered / night.asleep) * 100)}%</b> of sleep covered</span>}
           {night && ahi(night) != null && <span className="factchip"><b>{fmtNum(ahi(night), 1)}</b> events an hour</span>}
           <button className="chipbtn" disabled={i <= 0} onClick={() => onPick(all[i - 1].d)} aria-label="Previous night">←</button>
@@ -285,7 +292,7 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
             {hourTicks.map(m => <g key={m}><line className="gridline" x1={x(m)} x2={x(m)} y1={0} y2={H} /><text x={x(m)} y={H + 12} textAnchor="middle">{clock(m).replace(':00', '')}</text></g>)}
             {rows.map((k, r) => <text key={k} x={L - 8} y={top.stages + r * ST + ST / 2} dy="0.32em" textAnchor="end">{STAGE[k].label}</text>)}
             {data.stages.map((s, k) => { const r = rows.indexOf(s[2] === 'AsleepUnspecified' ? 'AsleepCore' : s[2]); return r < 0 ? null : <rect key={k} x={x(s[0])} width={Math.max(1, x(s[1]) - x(s[0]))} y={top.stages + r * ST + 3} height={ST - 6} rx={2} fill={STAGE[s[2]]?.color ?? 'var(--muted)'} />; })}
-            <text x={L - 8} y={top.mask + 7} dy="0.32em" textAnchor="end">Mask on</text>
+            {all.some(n => n.mask > 0) && <text x={L - 8} y={top.mask + 7} dy="0.32em" textAnchor="end">Mask on</text>}
             {data.mask.map((s, k) => <rect key={k} x={x(s[0])} width={Math.max(1, x(s[1]) - x(s[0]))} y={top.mask + 2} height={10} rx={4} fill="var(--c-air)" />)}
             {evRows.map((k, r) => <g key={k}><text x={L - 8} y={top.ev + r * 14 + 7} dy="0.32em" textAnchor="end">{k.replace(' Apnea', '')}</text>
               {data.events.filter(e => e[1] === k).map((e, j) => <rect key={j} x={x(e[0]) - 1} width={2} y={top.ev + r * 14 + 2} height={10} fill="var(--ink-2)" />)}</g>)}

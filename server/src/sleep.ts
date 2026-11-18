@@ -170,7 +170,7 @@ export function sleepNight(v: Vault, d: string) {
   const machine = !v.has('cpap_pld') ? [] : all(v.db, `SELECT substr(p.time,1,16) AS m, avg(p.MaskPress) AS press, avg(p.Leak) AS leak, avg(p.RespRate) AS rr
       FROM cpap_pld p JOIN cpap_sessions s ON s.id=p.session_id WHERE s.kind='PLD' AND s.start >= ? AND s.start < ? GROUP BY 1 ORDER BY 1`, from, to)
     .map(r => [Math.floor(minute(r.m + ':00', d)), r.press == null ? null : Math.round(r.press * 100) / 100, r.leak == null ? null : Math.round(r.leak * 60 * 10) / 10, r.rr == null ? null : Math.round(r.rr * 10) / 10]);
-  const spo2Scale = (all(v.db, "SELECT max(value) AS m FROM records WHERE type='OxygenSaturation'")[0]?.m ?? 100) <= 1 ? 100 : 1;
+  const spo2Scale = v.has('records') && (all(v.db, "SELECT max(value) AS m FROM records WHERE type='OxygenSaturation'")[0]?.m ?? 100) <= 1 ? 100 : 1;
   return {
     d, stages: n?.stages ?? [], mask: n?.mask ?? [], events: n?.events ?? [],
     hr: v.has('records') ? perMinute('HeartRate') : [], spo2: v.has('records') ? perMinute('OxygenSaturation', spo2Scale) : [], machine,

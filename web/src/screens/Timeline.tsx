@@ -60,10 +60,13 @@ export function Timeline({ route }: { route: Route }) {
     return all.filter(it => on.has(GROUPS[it.g].key) && (basis === 'all' || (basis === 'rep') === !!it.reported) && (!qq || nf(`${it.title} ${it.text ?? ''}`).includes(qq)));
   }, [all, on, basis, q]);
 
-  if (!data || !win) return <><PageHead title="Timeline" /><p className="muted">Loading…</p></>;
+  if (!data) return <><PageHead title="Timeline" /><p className="muted">Loading…</p></>;
+  if (!all.length) return <div className="page"><PageHead title="Timeline" /><section className="surface empty">Nothing dated in this record.</section></div>;
+  if (!win) return <><PageHead title="Timeline" /><p className="muted">Loading…</p></>;
   const inView = items.filter(it => it.t >= win.from && it.t <= win.to);
   const picked = sel ? items.find(it => it.key === sel) ?? null : null;
-  const lanes = GROUPS.map((g, i) => ({ ...g, i })).filter(g => on.has(g.key));
+  const present = new Set(all.map(it => it.g));   // a kind of entry this record has none of gets no lane and no switch
+  const lanes = GROUPS.map((g, i) => ({ ...g, i })).filter(g => on.has(g.key) && present.has(g.i));
   const toggle = (k: string) => setOn(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const pick = (it: Item | null) => {
     setSel(it?.key ?? null);
@@ -100,7 +103,7 @@ export function Timeline({ route }: { route: Route }) {
         <Scrubber items={items} ext={ext} win={win} onWin={setWin} />
         <Lanes lanes={lanes} items={inView} counts={GROUPS.map((_, i) => inView.filter(it => it.g === i).length)} win={win} ext={ext} picked={picked} onPick={pick} onWin={setWin} />
         <div className="tl-kinds" role="group" aria-label="Kinds of entry shown">
-          {GROUPS.map((g, i) => (
+          {GROUPS.map((g, i) => !present.has(i) ? null : (
             <button key={g.key} className="tl-kind" aria-pressed={on.has(g.key)} onClick={() => toggle(g.key)}>
               <i style={{ background: on.has(g.key) ? SLOTS[i] : 'transparent', boxShadow: on.has(g.key) ? 'none' : 'inset 0 0 0 1.5px var(--axis)' }} />{g.label}<span className="muted num">{all.filter(it => it.g === i).length}</span>
             </button>

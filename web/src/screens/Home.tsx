@@ -34,7 +34,7 @@ export function Home({ route, overview }: { route: Route; overview: Overview }) 
       </PageHead>
 
       <div className="cols-hero">
-        {lastNight ? <SleepHero night={lastNight} /> : <section className="surface"><header><h2>Sleep</h2></header><p className="muted small">No sleep recorded.</p></section>}
+        {lastNight ? <SleepHero night={lastNight} machine={!!sleep?.nights.some(n => n.mask > 0)} /> : <section className="surface"><header><h2>Sleep</h2></header><p className="muted small">No sleep recorded.</p></section>}
         <Attention items={overview.followups} />
       </div>
 
@@ -77,7 +77,7 @@ export function Home({ route, overview }: { route: Route; overview: Overview }) 
 }
 
 /** The latest recorded night: time asleep, the stages along the clock, and how much of it the mask covered. */
-function SleepHero({ night }: { night: Night }) {
+function SleepHero({ night, machine }: { night: Night; machine: boolean }) {
   const { data } = useApi<NightDetail>(`/api/sleep/night?d=${night.d}`);
   const lanes = ['Awake', 'AsleepREM', 'AsleepCore', 'AsleepDeep'], color: Record<string, string> = { Awake: 'var(--st-awake)', AsleepREM: 'var(--st-rem)', AsleepCore: 'var(--st-core)', AsleepDeep: 'var(--st-deep)' };
   const ends = [...night.a, ...night.m].flat(), a = Math.min(...ends), b = Math.max(...ends), pct = (m: number) => ((m - a) / (b - a || 1)) * 100;
@@ -101,13 +101,13 @@ function SleepHero({ night }: { night: Night }) {
         </div>
         <div className="axisrow" style={{ position: 'relative', height: 16 }}>{ticks.map(m => <span key={m} style={{ position: 'absolute', left: `${pct(m)}%`, transform: 'translateX(-50%)' }}>{clock(m)}</span>)}</div>
       </div>
-      <div>
+      {machine && <div>
         <div className="cover">
           <span>{night.mask > 0 ? <>Mask on <b>{span(night.mask)}</b></> : 'Mask not used'}</span>
           {night.mask > 0 && <span><b>{Math.round((night.covered / night.asleep) * 100)}%</b> of the sleep covered</span>}
         </div>
         <div className="maskbar" role="img" aria-label="When the mask was on">{night.m.map((s, i) => <i key={i} style={{ left: `${pct(s[0])}%`, width: `${pct(s[1]) - pct(s[0])}%` }} />)}</div>
-      </div>
+      </div>}
     </a>
   );
 }

@@ -55,7 +55,7 @@ Known gaps:
 - **Second vault:** nothing has been run on another person's data. An empty vault builds, and the app mostly survives it. See `screen-review.md`.
 - **Database:** 88 tables. About 40 are generic, 13 are shaped by one device, and about 23 exist only because of the first vault.
 - **Screens:** eight of 18 work for anyone with device data. Eight are generic in design but need hand-written content. Sleep is built around one machine, and Mind on one person's data. Fixed lists of measures sit in the code of Trends, Replay and Insights.
-- **Pipeline leftovers:** two scan entries and one table's columns are still written into `build_db.py`. Six scripts still name the first vault's folder.
+- **Pipeline leftovers:** one table's columns are still written into `build_db.py`. Six scripts still name the first vault's folder.
 
 ## The generic model
 
@@ -77,12 +77,14 @@ Anything that fits none of the five becomes an optional module that generic scre
 
 Each step leaves the first vault working. Where a table changes, a view keeps its old name, because two apps read the vault. Before each step, every API response is saved; after it, they are compared.
 
-### 1. Survive an empty or partial vault
+### 1. Survive an empty or partial vault (done, 18 November 2026)
 - Fix the six problems in `screen-review.md`.
 - Catch a crash inside one screen so the rest of the app keeps working.
 - Hide a device's panels when the person doesn't have that device.
 
 Done when every screen opens on an empty vault and says something useful.
+
+All three are in place. Sleep and Home hide the CPAP's parts when there is no machine. Other devices have not been checked the same way: a vault with Google Fit and no Apple Health, for example.
 
 ### 2. Consolidate duplicates
 

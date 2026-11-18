@@ -43,6 +43,7 @@ export function Labs({ overview }: { overview: Overview }) {
     return { dates, by, groups, history, draws };
   }, [data]);
   if (!data || !model) return <><PageHead title="Labs" /><p className="muted">Loading…</p></>;
+  if (!model.dates.length) return <div className="page"><PageHead title="Labs" /><section className="surface empty">No lab results in this record.</section></div>;
 
   const qq = nf(q.trim());
   const latestOf = (x: Test) => { const h = model.history.get(x.id); return h?.[h.length - 1]; };

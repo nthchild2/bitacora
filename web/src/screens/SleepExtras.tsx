@@ -28,10 +28,10 @@ export function TestCompare({ tests, machine, oxygen }: { tests: SleepTest[]; ma
         const shown = rows.filter(r => r.slice(1).some(c => c !== dash));
         return (
           <section key={x.file} className="surface">
-            <div className="surface-head"><h2>Sleep test and the machine</h2><span>{[x.device, x.hours ? `${Math.floor(x.hours)} h ${Math.round((x.hours % 1) * 60)} min recorded` : null].filter(Boolean).join(' · ')}{' · '}<DocLink file={x.file}>Report</DocLink></span></div>
+            <div className="surface-head"><h2>{machine ? 'Sleep test and the machine' : 'Sleep test'}</h2><span>{[x.device, x.hours ? `${Math.floor(x.hours)} h ${Math.round((x.hours % 1) * 60)} min recorded` : null].filter(Boolean).join(' · ')}{' · '}<DocLink file={x.file}>Report</DocLink></span></div>
             <div className="table-wrap"><table>
-              <thead><tr><th>Measure</th><th className="num">Sleep test{x.date ? ` · ${fmtDate(x.date)}` : ''}</th><th className="num">Machine{machine ? ` · ${machine.nights.toLocaleString('en-US')} nights on the mask` : ''}</th><th className="num">Watch · asleep with the mask on</th></tr></thead>
-              <tbody>{shown.map(r => <tr key={r[0]}><td>{r[0]}</td><td className="num"><b style={{ fontWeight: 650 }}>{r[1]}</b></td><td className="num">{r[2]}</td><td className="num">{r[3]}</td></tr>)}</tbody>
+              <thead><tr><th>Measure</th><th className="num">Sleep test{x.date ? ` · ${fmtDate(x.date)}` : ''}</th>{machine && <th className="num">Machine · {machine.nights.toLocaleString('en-US')} nights on the mask</th>}{mask && <th className="num">Watch · asleep with the mask on</th>}</tr></thead>
+              <tbody>{shown.map(r => <tr key={r[0]}><td>{r[0]}</td><td className="num"><b style={{ fontWeight: 650 }}>{r[1]}</b></td>{machine && <td className="num">{r[2]}</td>}{mask && <td className="num">{r[3]}</td>}</tr>)}</tbody>
             </table></div>
           </section>
         );

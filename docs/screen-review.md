@@ -15,16 +15,18 @@ The question for each screen: would this work for someone else?
 
 ## What broke on the empty vault
 
-The server held up: 29 of 30 endpoints answered with empty results. The screens did less well.
+The server held up: 29 of 30 endpoints answered with empty results. The screens did less well. All six problems were fixed on 18 November 2026, and checked on an empty vault, on a copy of the first vault with its CPAP data removed, and on the first vault itself.
 
-| Problem | Where | Effect |
+| Problem | Was | Now |
 |---|---|---|
-| Labs crashes when there are no results | `Labs.tsx`, a date formatted from an undefined value | The whole app goes blank until it is reloaded. Nothing catches a crash in one screen |
-| Timeline never finishes loading | Timeline | Shows "Loading…" for good |
-| One night's detail returns a server error | `/api/sleep/night` | Error when a night with no data is asked for |
-| A scan appears that the person doesn't have | Imaging | The pipeline writes two entries into every vault: a panoramic view of the jaws, and a chest X-ray screenshot (`build_db.py`, lines 377 and 378) |
-| Heart shows only its controls | Heart | No message saying there is nothing to show |
-| Sleep shows a CPAP panel full of zeros | Sleep | "0 of 0 nights with the mask" for a person with no machine |
+| Labs crashed with no results | The whole app went blank until it was reloaded | "No lab results in this record." A crash inside any screen now stays in that screen |
+| Timeline never finished loading | "Loading…" for good | "Nothing dated in this record." Lanes appear only for kinds of entry the record has |
+| One night's detail returned a server error | Error for a night with no data | Answers with an empty night |
+| A scan appeared that the person doesn't have | The pipeline wrote two entries into every vault | The entries moved to the record. "No scans in this record." |
+| Heart showed only its controls | No message | "No heart data in this record." |
+| Sleep showed a CPAP panel full of zeros | "0 of 0 nights with the mask" | "No sleep in this record." With sleep and no machine, the screen leads with nights recorded, nights of 7 hours or more and the shortest night, and says a CPAP card can be added |
+
+The entries below describe each screen as it was reviewed, before these fixes.
 
 ## Screen by screen
 
@@ -176,8 +178,8 @@ Each entry lists what the screen shows, where the data comes from, and what stan
 
 - **The measures cache is what makes a screen generic.** Every screen in the first row of the summary reads it, or reads Apple records directly.
 - **Hand-written content is the gap, not the screens.** Eight screens are generic in design and empty for a new person because nothing produces their content yet.
-- **Empty and partial vaults were never tested.** Five of the six problems above are small. A crash in one screen taking down the app is the one to fix first.
-- **Personal content is still written into the pipeline.** The two scan entries and the `catecholamines` columns are in `build_db.py`, not in the record.
+- **Empty and partial vaults had never been tested.** The six problems above are fixed, and a crash in one screen no longer takes down the app.
+- **Personal content is still written into the pipeline.** The `catecholamines` columns are in `build_db.py`, not in the record. The two scan entries have moved.
 
 ## Questions and answers
 

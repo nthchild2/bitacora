@@ -35,6 +35,7 @@ export function Imaging() {
         {data.studyCount > 0 && <a className="chipbtn" href={href('/records', { tab: 'studies' })}>All {data.studyCount} studies and results ›</a>}
       </PageHead>
 
+      {count === 0 && <section className="surface empty">No scans in this record.</section>}
       {count > 0 && (
         <div className="im-studies" role="group" aria-label="Scan">
           {[...data.studies.map(s => ({ date: s.date, s, d: null as string | null })), ...loose.map(d => ({ date: d, s: null as Study | null, d })), ...(hasTeeth ? [{ date: teethDate, s: null as Study | null, d: null as string | null }] : [])].sort((a, b) => b.date.localeCompare(a.date)).map(({ s, d }) => {

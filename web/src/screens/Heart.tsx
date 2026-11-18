@@ -39,6 +39,8 @@ export function Heart({ route, overview }: { route: Route; overview: Overview })
         <Segmented label="Period" value={period} options={[['month', 'Month'], ['quarter', '3 months'], ['year', 'Year']]} onChange={p => go('/heart', { p }, true)} />
       </PageHead>
 
+      {avg == null && !bp.length && !data.hourly.length && !data.ecgs.length && !data.vitals?.length && !data.alerts?.length && !data.workouts.length && !data.motion?.length
+        && <section className="surface empty">No heart data in this record.</section>}
       <div className={avg != null && bp.length ? 'cols-hero' : 'grid'}>
         {avg != null && (
           <section className="surface hero" style={{ ['--c-page' as string]: 'var(--c-heart)' }}>
