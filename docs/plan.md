@@ -1,0 +1,160 @@
+# Plan
+
+Recorded on 17 November 2026. This replaces the phase table in the older product plan, whose phases 0 to 4 are mostly built.
+
+## Where this is going
+
+Bitácora becomes a product other people can use.
+
+1. A person signs up.
+2. The app sees they have no data and walks them through giving it some.
+3. Their data arrives through four lanes:
+
+| Lane | Examples | How it is read |
+|---|---|---|
+| Structured exports | Apple Health, Google Fit, a CPAP card, scan files | Scripts, with nothing lost |
+| Documents | Lab reports, clinical notes, prescriptions | A model proposes, code checks each quote against the text, the person confirms |
+| What only the person knows | Treatments, history, symptoms | A guided flow, stored as "You said" |
+| Anything else | A file dropped in | Sorted into one of the lanes above and confirmed, or kept as an unread file |
+
+4. The database is generic enough to hold anyone's data.
+
+## Decisions so far
+
+| Topic | Decision |
+|---|---|
+| Apple Health | The person uploads the export, or an iPhone app sends it. Treated as easy |
+| Hosting health data, consent, legal duties | Deferred. Needs a lawyer before any real user |
+| Storage cost | Deferred |
+| Users | Not built yet. Direction: one vault file per person |
+| Tables specific to the first vault | Make them generic |
+| Duplicate tables | Consolidate |
+| One home for measurements | Not urgent. Proposal below |
+| Needs attention | Becomes computed. Not now |
+| Setup by hand, macOS only, no tests | Acceptable for now |
+| Hosting | The product will be hosted. Not worked on yet |
+| A device the person doesn't have | Hide its parts, and say the app supports that data. A CPAP is optional like any other |
+| How screens are organised | Around the body, as now |
+| The same measure from two devices | Ask the person, with merging as the likely default |
+| How each thing is known | One standard on every screen: from a record, from a lab, calculated, or reported by the person |
+| Lab panels | One standard set of names, from a catalogue. Special panels fold into ordinary results |
+| Automatic walks | Kept in the vault, and separated from workouts a person chose to record |
+| All data | For developers only |
+
+Answers to each screen's questions are in `screen-review.md`, with what is still open.
+
+## Where things stand
+
+Built and working for the first vault:
+- **Pipeline**, in its own private repository (`vault-pipeline`): loaders for Apple Health, a ResMed CPAP card and Google Fit; lab and document reading; scan previews; an archive with checksums.
+- **The record is data, not code.** Everything about the person lives in `record/`. Both builders run with any mix of sources, or none.
+- **Times** are stored twice, local and universal, and trips are put on the local clock.
+- **Bitácora:** 18 screens on a shared design kit (`vault-kit`).
+
+Known gaps:
+- **Second vault:** nothing has been run on another person's data. An empty vault builds, and the app mostly survives it. See `screen-review.md`.
+- **Database:** 88 tables. About 40 are generic, 13 are shaped by one device, and about 23 exist only because of the first vault.
+- **Screens:** eight of 18 work for anyone with device data. Eight are generic in design but need hand-written content. Sleep is built around one machine, and Mind on one person's data. Fixed lists of measures sit in the code of Trends, Replay and Insights.
+- **Pipeline leftovers:** two scan entries and one table's columns are still written into `build_db.py`. Six scripts still name the first vault's folder.
+
+## The generic model
+
+Everything in a vault is one of five kinds of thing:
+
+| Kind | What it is | Today |
+|---|---|---|
+| Measurement | A number over time, from a device or worked out | Spread over `records`, `fit_samples`, `cpap_*`. Unified only in the app's cache |
+| Result | A lab value with its unit, range and report | `results`, with `labs` as a subset |
+| Event | Something dated: a visit, a diagnosis, a treatment starting | `events`, `treatments`, `appointments`, `doctoralia_appointments`, `therapy_sessions` |
+| Fact | A statement with its source and how it is known | `doc_facts`, `profile_facts`, `profile`, `me`, `conditions` |
+| File | A document or scan, with its text and where it came from | `documents`, `doc_meta`, `dicom_files`, `studies`, `imaging_studies` |
+
+Raw source tables stay as they are. They are the lossless copy, and detail screens need them. The generic layer sits on top.
+
+Anything that fits none of the five becomes an optional module that generic screens ignore. Insurance claims are the likely first one.
+
+## Work, in order
+
+Each step leaves the first vault working. Where a table changes, a view keeps its old name, because two apps read the vault. Before each step, every API response is saved; after it, they are compared.
+
+### 1. Survive an empty or partial vault
+- Fix the six problems in `screen-review.md`.
+- Catch a crash inside one screen so the rest of the app keeps working.
+- Hide a device's panels when the person doesn't have that device.
+
+Done when every screen opens on an empty vault and says something useful.
+
+### 2. Consolidate duplicates
+
+| Tables | What is there | Becomes |
+|---|---|---|
+| `labs`, `results` | Every `labs` row is in `results`, which has 231 more | `results`, with `labs` as a view |
+| `profile`, `profile_facts`, `me` | 18 display rows, 9 keyed facts, 5 Apple characteristics | One facts table |
+| `studies`, `imaging_studies` | 24 studies of all kinds, 13 with images | One `studies` table, with image series attached |
+| `appointments`, `doctoralia_appointments` | 63 and 67 rows | One table with a source column |
+
+`timeline` is a view over `events` and lab reports. It is not a duplicate and stays.
+
+Done when each pair is one table and both apps show the same as before.
+
+### 3. Make the first vault's tables generic
+- `catecholamines` and `serology` become results with a panel name.
+- `therapy_sessions` and the appointment tables become events.
+- `dental` and `own_words` become facts.
+- `worry_` and `online_` tables become daily measures and events, or an optional module.
+- The scan entries and panel columns still in `build_db.py` move to the record.
+
+Done when the only tables specific to one person belong to a named optional module.
+
+### 4. Put the measures layer in the vault
+The app builds a catalogue of measures, one value per measure per day, and individual points for labs. Move that into the pipeline so the vault holds it.
+- Every reader gets one shape.
+- A new device becomes a loader plus a mapping file. The Apple mapping lives in the app's code today.
+
+Do this when a second app needs the data, or when a third device is added.
+
+### 5. Prove it on a second vault
+- A made-up person with realistic data, checked into the repository as a test vault.
+- One real second person's Apple Health export.
+- Tests that build both and open every screen.
+
+Done when a change that breaks either vault fails a test.
+
+### 6. Intake
+In the order that makes each usable on its own:
+1. **Upload and parse** the structured exports.
+2. **Document reading with review.** A model proposes lab values and facts with their quotes. The check that already exists verifies them. The person approves each row.
+3. **The guided flow** for treatments, history and symptoms.
+4. **Drop anything.**
+
+The review step decides whether this works. The first record took days of judgment. The product needs that to feel like minutes of confirming.
+
+### 7. Computed attention
+Replace the hand-written follow-ups with ones worked out from the data. Insights already computes three candidates: a measure that changed against the 90 days before, a latest result outside its range, and a test not repeated in over a year. Two more come from documents: a test that was ordered with no result after it, and a recommendation with nothing following it.
+
+A model can write the explanation for each, marked Generated, and the person confirms it. The finding itself should come from a rule that can be shown.
+
+### 8. Accounts and hosting
+Deferred with the legal questions.
+
+## What it would cost to run
+
+Reading documents with a model is the only real per-person cost. The first vault has 205 documents and 434 pages. Reading all of it once is estimated at about $12 on the largest model, $6 on the middle one and $0.30 on the smallest, at prices listed on 3 November 2026. The token counts behind those figures are estimates, not measurements. After onboarding, a few new documents a month cost cents.
+
+Storage is small per person: the first vault is 1.8 GB, and its originals are 4.4 GB.
+
+The larger costs are the ones deferred: hosting sensitive data safely, and what it means to give health guidance to strangers.
+
+## Open questions
+
+These are about the product. `screen-review.md` ends with every screen's questions and their answers.
+
+1. **Hosted,** decided on 18 November 2026. Open: what stays on the person's device, if anything.
+2. **Who is the first other user?** A friend with an iPhone settles more than any amount of planning.
+3. **Which model reads documents,** and may a person's documents leave their device for it?
+4. **Mind:** generic measures that anyone can have, or an optional module? Still open.
+7. **Timeline and Trends** overlap. One screen, or two that share a band of lanes?
+8. **Effects of treatments:** how to record and show them, if at all.
+9. **Visit prep and Needs attention as generated content:** what is computed, what a model writes, and what the person confirms.
+5. **How much guidance?** Needs attention tells a person what to ask their doctor. For strangers, that carries responsibility.
+6. **Other devices:** which come after Apple Health, Google Fit and a ResMed CPAP?
