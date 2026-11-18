@@ -18,7 +18,7 @@ interface SleepData {
   tests?: SleepTest[]; machine?: Machine | null; oxygen?: OxygenGroup[];
   settings: { current: { label: string; value: string; unit: string | null }[]; changes: { date: string; label: string; from: string; to: string; unit: string | null }[] };
 }
-interface NightData { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][]; hr: [number, number][]; spo2: [number, number][]; machine: [number, number | null, number | null, number | null][]; pressure?: { min: number; max: number; fixed: boolean; since: string | null } | null }
+interface NightData { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][]; hr: [number, number][]; spo2: [number, number][]; machine: [number, number | null, number | null, number | null][]; pressure?: { min: number; max: number; fixed: boolean } | null }
 
 const RANGES: [string, string, number | null][] = [['3m', '3M', 92], ['6m', '6M', 183], ['1y', '1Y', 365], ['all', 'All', null]];
 const STAGE: Record<string, { label: string; color: string }> = {
@@ -282,7 +282,7 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
           {night && all.some(n => n.mask > 0) && <span className="factchip">{night.mask ? <>Mask on <b>{dur(night.mask)}</b></> : 'Mask not used'}</span>}
           {night && night.asleep > 0 && night.mask > 0 && <span className="factchip"><b>{Math.round((night.covered / night.asleep) * 100)}%</b> of sleep covered</span>}
           {night && ahi(night) != null && <span className="factchip"><b>{fmtNum(ahi(night), 1)}</b> events an hour</span>}
-          {atLimit > 0 && <span className="factchip" title={ok && data.pressure?.since ? `The limit is the setting first recorded on ${fmtDate(data.pressure.since)}` : undefined}><b>{dur(atLimit)}</b> at the machine's pressure limit</span>}
+          {atLimit > 0 && <span className="factchip"><b>{dur(atLimit)}</b> at the machine's pressure limit</span>}
           <button className="chipbtn" disabled={i <= 0} onClick={() => onPick(all[i - 1].d)} aria-label="Previous night">←</button>
           <button className="chipbtn" disabled={i < 0 || i >= all.length - 1} onClick={() => onPick(all[i + 1].d)} aria-label="Next night">→</button>
         </div>

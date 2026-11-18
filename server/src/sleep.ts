@@ -156,18 +156,15 @@ export function sleep(v: Vault) {
 }
 
 /** The pressure a machine was set to deliver on a night: its lowest and highest in automatic mode, or the one fixed pressure.
- *  The daily summary may start after the first nights on record; those take the earliest setting known, and `since` says which day that was. */
+ *  Null for a night before the first setting on record: a machine's limits can change, so an earlier night's are not guessed from a later one. */
 export function pressureRange(v: Vault, d: string) {
   if (!v.has('cpap_str')) return null;
-  const val = (sig: string) => {
-    const on = all(v.db, 'SELECT date, value FROM cpap_str WHERE signal=? AND idx=0 AND value >= 0 AND date <= ? ORDER BY date DESC LIMIT 1', sig, d)[0];
-    return on ? { value: on.value as number, since: null as string | null } : (r => (r ? { value: r.value as number, since: r.date as string } : null))(all(v.db, 'SELECT date, value FROM cpap_str WHERE signal=? AND idx=0 AND value >= 0 ORDER BY date LIMIT 1', sig)[0]);
-  };
+  const val = (sig: string) => all(v.db, 'SELECT value FROM cpap_str WHERE signal=? AND idx=0 AND value >= 0 AND date <= ? ORDER BY date DESC LIMIT 1', sig, d)[0]?.value as number | undefined;
   const mode = val('Mode');
-  if (!mode) return null;
-  if (Math.round(mode.value) === 0) { const p = val('S.C.Press'); return p ? { min: p.value, max: p.value, fixed: true, since: p.since } : null; }
+  if (mode == null) return null;
+  if (Math.round(mode) === 0) { const p = val('S.C.Press'); return p == null ? null : { min: p, max: p, fixed: true }; }
   const min = val('S.AS.MinPress'), max = val('S.AS.MaxPress');
-  return min && max ? { min: min.value, max: max.value, fixed: false, since: max.since } : null;
+  return min == null || max == null ? null : { min, max, fixed: false };
 }
 
 /** One night, minute by minute: stages, heart rate, blood oxygen, and the machine's pressure, leak and events.

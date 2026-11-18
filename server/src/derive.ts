@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { APPLE_DETAILS, APPLE_EVENTS, APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
 
 type Row = Record<string, any>;
-const CACHE_VERSION = 10;
+const CACHE_VERSION = 11;
 
 export function cacheIsCurrent(cache: DatabaseSync, stamp: string): boolean {
   try {
@@ -102,10 +102,10 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
     addDaily(cp('ahi', 'Events per hour on the mask (AHI)', 'events/h', 1, 'mean'), usable.map(r => ({ day: r.day, value: (r.central + r.obstructive + r.hypopnea + r.apnea_unclassified) / (r.mask_minutes / 60) })));
     addDaily(cp('central', 'Central apneas per hour', 'events/h', 1, 'mean'), usable.map(r => ({ day: r.day, value: r.central / (r.mask_minutes / 60) })));
     addDaily(cp('obstructive', 'Obstructive apneas per hour', 'events/h', 1, 'mean'), usable.map(r => ({ day: r.day, value: r.obstructive / (r.mask_minutes / 60) })));
-    // Time spent at the highest pressure the machine was allowed to give, on nights in automatic mode. A night before the first setting on record takes the earliest one.
+    // Time spent at the highest pressure the machine was allowed to give, on nights in automatic mode. A night before the first setting on record is left out: its limit is not known.
     if (has('cpap_pld') && has('cpap_str')) {
       const set = (sig: string) => vault.prepare("SELECT date, value FROM cpap_str WHERE signal=? AND idx=0 AND value >= 0 ORDER BY date").all(sig) as Row[];
-      const at = (rows: Row[], d: string) => { let x = rows[0]; for (const r of rows) { if (r.date > d) break; x = r; } return x?.value as number | undefined; };
+      const at = (rows: Row[], d: string) => { let x: Row | undefined; for (const r of rows) { if (r.date > d) break; x = r; } return x?.value as number | undefined; };
       const modes = set('Mode'), maxes = set('S.AS.MaxPress'), mins = new Map(rows.map(r => [r.day as string, r.mask_minutes as number]));
       const out: { day: string; value: number }[] = [];
       for (const limit of new Set(maxes.map(r => r.value as number))) {
