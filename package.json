@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
-    "build": "npm run build -w web"
+    "build": "npm run build -w web",
+    "test": "node --env-file-if-exists=.env --test test/",
+    "test:own": "TEST_OWN_VAULT=1 node --env-file-if-exists=.env --test test/"
   }
 }

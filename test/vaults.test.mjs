@@ -1,0 +1,149 @@
+// Opens every screen on the test vaults. The pipeline builds two: a made-up person with realistic data (testvault/make.py) and a person
+// with no data at all. For each, this starts the API server on it, asks every request the screens make, and opens every screen in
+// headless Chrome. A request that fails, or a screen that crashes or shows nothing, fails the test.
+//
+//   npm test           the two test vaults. VAULT_PIPELINE in .env names the pipeline's folder
+//   npm run test:own   also the vault named by VAULT_DB, with its usual cache
+//
+// Nothing is written outside a temporary folder, except the web app's build in web/dist.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer } from 'node:net';
+import { DatabaseSync } from 'node:sqlite';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const PIPELINE = process.env.VAULT_PIPELINE;
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+// every screen App.tsx routes to, read from its source so a new screen is opened without editing this list
+const SCREENS = [...new Set([...readFileSync(join(ROOT, 'web/src/App.tsx'), 'utf8').matchAll(/route\.path === '(\/[^']+)'/g)].map(m => m[1]))];
+const CRASHED = "This screen couldn't be shown", NOT_FOUND = 'There is no screen at this address';
+const PLAIN = ['activity', 'appointments', 'body', 'claims', 'data', 'documents', 'heart', 'history-check', 'imaging', 'imported', 'insights', 'labs',
+  'medications', 'metrics', 'mind', 'notes', 'overview', 'profile', 'replay', 'sleep', 'sources', 'spans', 'studies', 'summary', 'timeline',
+  'vault', 'visit', 'volumes', 'workouts'].map(p => `/api/${p}`);
+
+const tmp = mkdtempSync(join(tmpdir(), 'bitacora-test-'));
+const procs = [];
+const freePort = () => new Promise(ok => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+
+function start(cmd, args, opts) {
+  const p = spawn(cmd, args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'] });
+  p.log = '';
+  p.stdout.on('data', d => { p.log += d; }); p.stderr.on('data', d => { p.log += d; });
+  procs.push(p);
+  return p;
+}
+
+async function waitFor(url, proc, ms = 600_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (proc.exitCode !== null) throw new Error(`${url}: the process stopped\n${proc.log}`);
+    try { const r = await fetch(url); if (r.ok) return; } catch { /* not up yet */ }
+    await sleep(250);
+  }
+  throw new Error(`${url} did not answer\n${proc.log}`);
+}
+
+async function get(base, path) {
+  const r = await fetch(base + path);
+  const body = await r.text();
+  let json = null;
+  try { json = JSON.parse(body); } catch { /* a file or a picture */ }
+  return { status: r.status, json };
+}
+
+/** Every request the screens make, with the parameters taken from the vault and from the API's own answers. */
+async function requests(base, dbPath) {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const has = t => !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t);
+  const first = (sql) => { try { return Object.values(db.prepare(sql).get() ?? {})[0] ?? null; } catch { return null; } };
+  const night = has('sleep_stages') ? first('SELECT max(night) FROM sleep_stages') ?? first("SELECT max(substr(start, 1, 10)) FROM records WHERE type = 'SleepAnalysis'") : null;
+  const day = first("SELECT max(substr(start, 1, 10)) FROM records WHERE type = 'HeartRate'") ?? '2026-01-01';
+  const doc = has('documents') ? first('SELECT file FROM documents ORDER BY date DESC') : null;
+  const ecg = has('ecg') ? first('SELECT min(id) FROM ecg') : null;
+  db.close();
+  const list = [...PLAIN, `/api/heart/beats?d=${day}`, `/api/activity/fit-day?d=${day}`, `/api/timeline?q=glucose`];
+  if (night) list.push(`/api/sleep/night?d=${night}`, `/api/sleep/breath?d=${night}`);
+  if (doc) list.push(`/api/doc?file=${encodeURIComponent(doc)}`);
+  if (ecg) list.push(`/api/ecg?id=${ecg}`);
+  const metrics = (await get(base, '/api/metrics')).json ?? [];
+  for (let i = 0; i < metrics.length; i += 25) list.push(`/api/series?ids=${encodeURIComponent(metrics.slice(i, i + 25).map(m => m.id).join(','))}`);
+  const ws = (await get(base, '/api/workouts')).json;
+  for (const w of (Array.isArray(ws) ? ws : ws?.workouts ?? []).slice(0, 3)) list.push(`/api/workout?id=${encodeURIComponent(w.id)}`);
+  const tables = (await get(base, '/api/data')).json;
+  for (const t of (Array.isArray(tables) ? tables : tables?.tables ?? [])) list.push(`/api/data/rows?t=${encodeURIComponent(t.name ?? t)}&limit=50`);
+  return list;
+}
+
+/** The page as Chrome draws it once its requests have settled, and what it wrote to the console. */
+function open(url, profile) {
+  return new Promise((ok, fail) => {
+    const p = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`,
+      '--virtual-time-budget=30000', '--enable-logging=stderr', '--v=0', '--dump-dom', url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let dom = '', log = '';
+    p.stdout.on('data', d => { dom += d; }); p.stderr.on('data', d => { log += d; });
+    const timer = setTimeout(() => { p.kill('SIGKILL'); fail(new Error(`${url}: Chrome did not finish`)); }, 120_000);
+    p.on('close', () => { clearTimeout(timer); ok({ dom, console: log.split('\n').filter(l => /CONSOLE|Uncaught/.test(l)) }); });
+  });
+}
+
+let webDist = false;
+before(() => {
+  assert.ok(PIPELINE && existsSync(join(PIPELINE, 'testvault', 'make.py')), 'Set VAULT_PIPELINE in .env to the folder of the vault pipeline (it holds testvault/make.py)');
+  execFileSync('npm', ['run', 'build', '-w', 'web'], { cwd: ROOT, stdio: 'ignore' });   // typechecks the web app too
+  webDist = true;
+});
+after(() => { for (const p of procs) if (p.exitCode === null) p.kill('SIGTERM'); rmSync(tmp, { recursive: true, force: true }); });
+
+const vaults = [
+  { name: 'made-up person', build: [] },
+  { name: 'person with no data', build: ['--empty'] },
+  ...(process.env.TEST_OWN_VAULT ? [{ name: 'own vault', path: process.env.VAULT_DB, ownCache: true }] : []),
+];
+
+for (const v of vaults) {
+  test(`every request and every screen: ${v.name}`, async t => {
+    const dbPath = v.path ?? execFileSync('python3', ['-I', join(PIPELINE, 'testvault', 'make.py'), join(tmp, v.name.replace(/\W+/g, '-')), ...v.build],
+      { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
+    const port = await freePort(), webPort = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    const env = { ...process.env, VAULT_DB: dbPath, PORT: String(port), ...(v.ownCache ? {} : { BITACORA_CACHE: join(tmp, 'cache') }) };
+    const server = start(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'), env });
+    await waitFor(`${base}/api/overview`, server);
+
+    await t.test('every request answers', async () => {
+      const failed = [];
+      for (const path of await requests(base, dbPath)) {
+        const r = await get(base, path);
+        if (r.status !== 200) failed.push(`${r.status} ${path}`);
+      }
+      assert.deepEqual(failed, [], `requests that failed:\n${failed.join('\n')}\n\nserver output:\n${server.log.slice(-4000)}`);
+    });
+
+    await t.test('every screen opens', { skip: !existsSync(CHROME) && 'Chrome not found; set CHROME to its path' }, async () => {
+      assert.ok(webDist);
+      const web = start('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
+        { cwd: join(ROOT, 'web'), env: { ...process.env, BITACORA_API: base } });
+      await waitFor(`http://127.0.0.1:${webPort}/`, web);
+      const failed = [];
+      const queue = [...SCREENS];
+      await Promise.all(Array.from({ length: 4 }, async (_, i) => {
+        for (let s; (s = queue.shift());) {
+          const { dom, console: lines } = await open(`http://127.0.0.1:${webPort}/#${s}`, join(tmp, `chrome-${v.name.length}-${i}`));
+          const errors = lines.filter(l => /Uncaught|Error|error/.test(l) && !/favicon/.test(l));
+          if (dom.includes(CRASHED)) failed.push(`${s}: crashed: ${(dom.split(CRASHED)[1] ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)}`);
+          else if (dom.includes(NOT_FOUND)) failed.push(`${s}: not found`);
+          else if (!/<h1[\s>]/.test(dom)) failed.push(`${s}: showed no heading`);
+          if (errors.length) failed.push(`${s}: console: ${errors.slice(0, 3).join(' | ').slice(0, 400)}`);
+        }
+      }));
+      assert.deepEqual(failed, [], `screens that failed:\n${failed.join('\n')}`);
+    });
+
+    server.kill('SIGTERM');
+  });
+}

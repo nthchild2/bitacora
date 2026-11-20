@@ -11,8 +11,8 @@ if (!dbPath) {
   console.error('Set VAULT_DB to the path of a vault database (see README).');
   process.exit(1);
 }
-// the cache of daily summaries lives outside the vault and is rebuilt whenever the vault file changes
-const vault = openVault(dbPath, { cacheDir: join(homedir(), '.bitacora', 'cache'), cache: { isCurrent: cacheIsCurrent, build: (db, cache, stamp) => buildCache(db, cache, stamp) } });
+// the cache of daily summaries lives outside the vault and is rebuilt whenever the vault file changes. Tests give their own folder
+const vault = openVault(dbPath, { cacheDir: process.env.BITACORA_CACHE ?? join(homedir(), '.bitacora', 'cache'), cache: { isCurrent: cacheIsCurrent, build: (db, cache, stamp) => buildCache(db, cache, stamp) } });
 
 serve({
   name: 'Bitácora', vault, port: Number(process.env.PORT ?? 4317), routes,
