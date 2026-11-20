@@ -39,8 +39,14 @@ export function mind(v: Vault) {
 
     const months = !v.has('worry_monthly') ? [] : all(v.db, 'SELECT month, all_searches AS total, health_searches AS health, health_share AS share, naming_serious_illness AS serious, health_searches_at_night AS night FROM worry_monthly ORDER BY month');
     const runs = !v.has('worry_episodes') ? [] : all(v.db, 'SELECT start, last, days, health_searches AS searches, peak_day AS peak, peak_day_searches AS peakN, themes, illnesses_named AS illnesses, medicines, example_searches AS examples FROM worry_episodes ORDER BY start DESC');
-    const yearly = (table: string, col: string) => (!v.has(table) ? [] : all(v.db, `SELECT substr(month, 1, 4) AS year, ${col} AS name, sum(searches) AS n FROM ${table} GROUP BY 1, 2`));
-    const themes = yearly('worry_themes', 'theme'), illnesses = yearly('worry_illnesses', 'illness_named');
+    // each query names its table in full, so the data browser can tell which tables a screen reads
+    const themes = !v.has('worry_themes') ? [] : all(v.db, 'SELECT substr(month, 1, 4) AS year, theme AS name, sum(searches) AS n FROM worry_themes GROUP BY 1, 2');
+    const illnesses = !v.has('worry_illnesses') ? [] : all(v.db, 'SELECT substr(month, 1, 4) AS year, illness_named AS name, sum(searches) AS n FROM worry_illnesses GROUP BY 1, 2');
+    const medicineYears = !v.has('worry_medicine_searches') ? [] : all(v.db, 'SELECT substr(month, 1, 4) AS year, medicine AS name, sum(searches) AS n FROM worry_medicine_searches GROUP BY 1, 2');
+    const medicines = !v.has('worry_medicines') ? [] : all(v.db, `SELECT medicine, searches, first_search AS first, last_search AS last, months_with_searches AS months, busiest_month AS busiest,
+      record_treatment AS record FROM worry_medicines ORDER BY searches DESC`);
+    // activity online by hour of the day, a year at a time: strong is something the person did (a search, a visit), weak is something that only shows they were there
+    const hours = !v.has('online_hourly') ? [] : all(v.db, 'SELECT substr(month, 1, 4) AS year, CAST(hour AS INTEGER) AS hour, sum(strong) AS strong, sum(weak) AS weak FROM online_hourly GROUP BY 1, 2 ORDER BY 1, 2');
 
     const nights = !v.has('online_monthly') ? [] : all(v.db, `SELECT month, nights, good_nights AS good, median_last_active AS last, median_first_active AS first, median_quiet_hours AS quiet,
       share_last_after_2am AS late, share_quiet_under_6h AS short FROM online_monthly WHERE median_last_active IS NOT NULL AND median_first_active IS NOT NULL ORDER BY month`);
@@ -58,7 +64,7 @@ export function mind(v: Vault) {
       const o = excl.get(r.what) ?? { what: r.what, text: r.text, first: r.date, last: r.date, file: r.file, letters: 0 };
       o.last = r.date; o.file = r.file; o.letters++; excl.set(r.what, o);
     }
-    return { today: latest, courses, contacts, clinicians: [...by.values()].sort((a, b) => (a.last < b.last ? 1 : -1)), months, runs, themes, illnesses, nights, measured, words, excluded: [...excl.values()] };
+    return { today: latest, courses, contacts, clinicians: [...by.values()].sort((a, b) => (a.last < b.last ? 1 : -1)), months, runs, themes, illnesses, medicineYears, medicines, hours, nights, measured, words, excluded: [...excl.values()] };
   });
 }
 

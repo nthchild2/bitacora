@@ -4,7 +4,7 @@ import { DocLink, openDoc } from '../components/DocPanel';
 import { BasisLegend, BasisMark } from '../components/Basis';
 import { fmtSince, initials, period, plural, type Basis, type Clinician, type Condition, type Contact, type Fact, type ProfileData, type SummaryData } from '../lib/profile';
 
-interface Recorded { me: { key: string; value: string }[]; zones: { home: string | null; first: string | null; last: string | null; away: { zone: string; from: string; to: string; days: number }[] } }
+interface Recorded { me: { key: string; value: string }[]; zones: { home: string | null; first: string | null; last: string | null; away: { zone: string; from: string; to: string; days: number }[]; clock?: { zone: string; from: string; to: string; moved: number; evidence: string }[] } }
 const STATES: [Condition['state'], string, string][] = [['active', 'Active', 'var(--brand)'], ['watch', 'Being looked into', 'var(--warn)'], ['past', 'Past', 'var(--text-3)']];
 const words = (s: string) => s.replace(/(?<=[a-zA-Z])(?=[A-Z][a-z])/g, ' ').replace(/^(.)(.*)$/, (_, a, b) => a + b.toLowerCase());
 const place = (zone: string) => zone.split('/').pop()!.replace(/_/g, ' ');
@@ -12,7 +12,7 @@ const span = (a: string, b: string) => (a === b ? fmtDate(a) : a.slice(0, 7) ===
 
 /** Who the record is about: the person at a glance, their conditions with the evidence for each, treatment, surgeries, care team, and what the devices themselves hold. */
 export function Summary() {
-  const { data: prof } = useApi<ProfileData & { recorded?: Recorded }>('/api/profile');
+  const { data: prof } = useApi<ProfileData & { recorded?: Recorded; modules?: { name: string; title: string; tables: string; about: string }[] }>('/api/profile');
   const { data: sum } = useApi<SummaryData>('/api/summary');
   const [showOthers, setShowOthers] = useState(false);
   if (!prof || !sum) return <><PageHead title="Profile" /><p className="muted">Loading…</p></>;
@@ -110,6 +110,7 @@ export function Summary() {
               <header><h2>Held by your devices</h2></header>
               {rec.me.map(m => <div key={m.key} className="kv-row"><span className="muted">{words(m.key)}</span><b style={{ fontWeight: 650 }}>{/^\d{4}-\d{2}-\d{2}$/.test(m.value) ? fmtDate(m.value) : words(m.value)}</b></div>)}
               {rec.zones.home && <div className="kv-row"><span className="muted">Time zone slept in</span><span className="kv-right"><b style={{ fontWeight: 650 }}>{place(rec.zones.home)}</b>{rec.zones.first && rec.zones.last && <span className="small muted">&nbsp;· {span(rec.zones.first, rec.zones.last)}</span>}</span></div>}
+              {(rec.zones.clock ?? []).map((z, i) => <div key={`c${i}`} className="kv-row" title={z.evidence}><span className="muted">On local clock</span><span className="kv-right"><b style={{ fontWeight: 650 }}>{place(z.zone)}</b><span className="small muted">&nbsp;· {span(z.from.slice(0, 10), z.to.slice(0, 10))} · {z.moved.toLocaleString('en-US')} readings moved</span></span></div>)}
               {rec.zones.away.map((z, i) => <div key={i} className="kv-row"><span className="muted">Away</span><span className="kv-right"><b style={{ fontWeight: 650 }}>{place(z.zone)}</b><span className="small muted">&nbsp;· {span(z.from, z.to)} · {z.days} nights</span></span></div>)}
             </section>
           )}
@@ -124,6 +125,13 @@ export function Summary() {
           </header>
           <div className="pf-team">{prof.careTeam.map(c => <ClinicianCard key={c.name} c={c} />)}</div>
           {showOthers && <><h3 className="pf-others">Other clinicians on your documents</h3><div className="pf-team">{prof.otherClinicians.map(c => <ClinicianCard key={c.name} c={c} other />)}</div></>}
+        </section>
+      )}
+
+      {(prof.modules?.length ?? 0) > 0 && (
+        <section className="surface">
+          <header><h2>Optional parts of this record</h2><span>{prof.modules!.length}</span></header>
+          {prof.modules!.map(m => <div key={m.name} className="kv-row"><span><b style={{ fontWeight: 650 }}>{m.title}</b><span className="muted"> · {m.about}</span></span><span className="kv-right small muted">{m.tables.split(', ').length} {m.tables.includes(',') ? 'tables' : 'table'}</span></div>)}
         </section>
       )}
 

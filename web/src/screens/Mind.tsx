@@ -12,7 +12,9 @@ interface Night { month: string; nights: number; good: number; last: string; fir
 interface Measured { device: string; nights: number; first: string; last: string; onset: number | null; wake: number | null }
 interface Word { date: string; period: string | null; text: string; source: string }
 interface Excluded { what: string; text: string; first: string; last: string; file: string; letters: number }
-interface MindData { today: string; courses: Course[]; contacts: Contact[]; clinicians: Clinician[]; months: Month[]; runs: Run[]; themes: Tally[]; illnesses: Tally[]; nights: Night[]; measured: Measured[]; words: Word[]; excluded: Excluded[] }
+interface Medicine { medicine: string; searches: number; first: string | null; last: string | null; months: number | null; busiest: string | null; record: string | null }
+interface Hour { year: string; hour: number; strong: number; weak: number }
+interface MindData { today: string; courses: Course[]; contacts: Contact[]; clinicians: Clinician[]; months: Month[]; runs: Run[]; themes: Tally[]; illnesses: Tally[]; medicineYears: Tally[]; medicines: Medicine[]; hours: Hour[]; nights: Night[]; measured: Measured[]; words: Word[]; excluded: Excluded[] }
 
 const FEW = 200; // a month with fewer searches than this is drawn faint: a share of so few says little
 const mid = (m: string) => t(m + '-15');
@@ -66,7 +68,15 @@ export function Mind() {
         </div>
       )}
 
+      {((data.medicines?.length ?? 0) > 0 || (data.medicineYears?.length ?? 0) > 0) && (
+        <div className="grid mn-heatgrid" style={{ alignItems: 'start' }}>
+          {(data.medicines?.length ?? 0) > 0 && <Medicines rows={data.medicines} />}
+          {(data.medicineYears?.length ?? 0) > 0 && <YearTable title="Medicines searched for, by year" rows={data.medicineYears} color="var(--c-lab)" />}
+        </div>
+      )}
+
       {nights.length > 1 && <Quiet nights={nights} measured={data.measured} />}
+      {(data.hours?.length ?? 0) > 0 && <Hours rows={data.hours} />}
 
       {data.words.length > 0 && (
         <section className="surface">
@@ -214,6 +224,69 @@ function Runs({ runs }: { runs: Run[] }) {
         ))}</tbody>
       </table></div>
       {rows.length > 12 && <button className="chipbtn" style={{ marginTop: 12 }} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
+    </section>
+  );
+}
+
+/** Each medicine searched for, how often and when, set beside what the record holds about taking it. */
+function Medicines({ rows }: { rows: Medicine[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, 12);
+  return (
+    <section className="surface" style={{ ['--c' as string]: 'var(--c-lab)' }}>
+      <header><h2>Medicines searched for, against your record</h2><span>{rows.length}</span></header>
+      <div className="table-wrap"><table>
+        <thead><tr><th>Medicine</th><th className="num">Searches</th><th>First</th><th>Latest</th><th>Busiest month</th><th>In your record</th></tr></thead>
+        <tbody>{shown.map(m => (
+          <tr key={m.medicine}><td><b style={{ fontWeight: 650 }}>{cap(m.medicine)}</b></td><td className="num">{m.searches.toLocaleString('en-US')}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{m.first ? fmtDate(m.first) : ''}</td><td style={{ whiteSpace: 'nowrap' }}>{m.last ? fmtDate(m.last) : ''}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{m.busiest ? fmtMonth(m.busiest + '-15') : ''}</td><td className="muted small">{m.record ? <Courses text={m.record} /> : 'Not in the record'}</td></tr>
+        ))}</tbody>
+      </table></div>
+      {rows.length > 12 && <button className="chipbtn" style={{ marginTop: 12 }} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
+    </section>
+  );
+}
+
+/** The record's courses of a medicine, one a line: "Name [2024-05-15 to 2026-06-15]" becomes "Name · 15 May 2024 – 15 Jun 2026". */
+function Courses({ text }: { text: string }) {
+  const day = (x: string) => (/^\d{4}-\d{2}-\d{2}$/.test(x) ? fmtDate(x) : x === 'ongoing or undated' ? 'no end on record' : x === 'start unknown' ? 'start unknown' : x);
+  const lines = text.split('; ').map(c => { const m = c.match(/^(.*) \[(.+?) to (.+?)\]$/); return m ? `${m[1]} · ${day(m[2])} – ${day(m[3])}` : c; });
+  return <>{lines.map((l, i) => <div key={i}>{l}</div>)}</>;
+}
+
+/** Activity online by hour of the day, for one year or all of them: strong is something done (a search, a visit), weak only shows presence. */
+function Hours({ rows }: { rows: Hour[] }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const years = [...new Set(rows.map(r => r.year))].sort();
+  const [year, setYear] = useState(years[years.length - 1]);
+  const [hover, setHover] = useState<number | null>(null);
+  const pick = year === 'all' ? rows : rows.filter(r => r.year === year);
+  const by = Array.from({ length: 24 }, (_, h) => { const rs = pick.filter(r => r.hour === h); return { h, strong: rs.reduce((a, r) => a + r.strong, 0), weak: rs.reduce((a, r) => a + r.weak, 0) }; });
+  const total = by.reduce((a, b) => a + b.strong + b.weak, 0) || 1, max = Math.max(1, ...by.map(b => b.strong + b.weak)) / total;
+  const L = 44, H = 170, pw = Math.max(60, w - L - 6), bw = pw / 24, y = (share: number) => H - (share / max) * (H - 8);
+  const at = by[hover ?? 0];
+  return (
+    <section className="surface" style={{ ['--c' as string]: 'var(--c-body)' }}>
+      <div className="surface-head"><h2>Hours online</h2>
+        <Segmented label="Year" value={year} options={[...years.slice(-5).map(y => [y, y] as [string, string]), ['all', 'All years']]} onChange={setYear} /></div>
+      <div ref={ref} onPointerLeave={() => setHover(null)}>
+        {w > 0 && (
+          <svg className="chart-svg" width={w} height={H + 22} role="img" aria-label={`Share of online activity in each hour of the day, ${year === 'all' ? 'all years' : year}`}>
+            {[0, max / 2, max].map(k => <g key={k}><line className="gridline" x1={L} x2={L + pw} y1={y(k)} y2={y(k)} /><text x={L - 8} y={y(k)} dy="0.32em" textAnchor="end">{pct(k, 0)}</text></g>)}
+            {by.map(b => (
+              <g key={b.h} onPointerMove={() => setHover(b.h)}>
+                <rect x={L + b.h * bw} width={bw} y={0} height={H} fill="transparent" />
+                <rect x={L + b.h * bw + 1} width={Math.max(1, bw - 2)} y={y((b.strong + b.weak) / total)} height={H - y((b.strong + b.weak) / total)} rx={2} fill="var(--c)" opacity={0.35} />
+                <rect x={L + b.h * bw + 1} width={Math.max(1, bw - 2)} y={y(b.strong / total)} height={H - y(b.strong / total)} rx={2} fill="var(--c)" />
+                {b.h % 3 === 0 && <text x={L + b.h * bw + bw / 2} y={H + 15} textAnchor="middle">{String(b.h).padStart(2, '0')}</text>}
+              </g>
+            ))}
+          </svg>
+        )}
+      </div>
+      <div className="axisrow"><span className="legend" style={{ margin: 0 }}><span><i className="swatch" style={{ background: 'var(--c-body)' }} />Something done</span><span><i className="swatch" style={{ background: 'var(--c-body)', opacity: 0.35 }} />Only present</span></span>
+        {hover != null && <span className="readout"><b>{String(at.h).padStart(2, '0')}:00</b> · {pct((at.strong + at.weak) / total, 1)} of activity · {(at.strong + at.weak).toLocaleString('en-US')} moments</span>}</div>
     </section>
   );
 }

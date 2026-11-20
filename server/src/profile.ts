@@ -164,6 +164,8 @@ export function recorded(v: Vault) {
       if (last && last.zone === r.zone && Date.parse(r.day) - Date.parse(last.to) <= 6 * 864e5) { last.to = r.day; last.days++; } else away.push({ zone: r.zone, from: r.day, to: r.day, days: 1 });
     }
     const first = days[0]?.day ?? null, last = days[days.length - 1]?.day ?? null;
-    return { me, zones: { home, first, last, away } };
+    // the stays whose readings the vault moved onto the local clock, with the evidence for each
+    const clock = !v.has('time_zones') ? [] : all(v.db, 'SELECT zone, from_local AS "from", to_local AS "to", rows_moved AS moved, evidence FROM time_zones ORDER BY from_local');
+    return { me, zones: { home, first, last, away, clock } };
   });
 }

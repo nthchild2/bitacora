@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { APPLE_DETAILS, APPLE_EVENTS, APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
 
 type Row = Record<string, any>;
-const CACHE_VERSION = 9;
+const CACHE_VERSION = 10;
 
 export function cacheIsCurrent(cache: DatabaseSync, stamp: string): boolean {
   try {
@@ -188,6 +188,15 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
     addDaily(fit(sl('deep', 'Deep sleep', 'h', 1), 'Sleep sent to Google Fit'), out.deep);
     addDaily(fit(sl('rem', 'REM sleep', 'h', 1), 'Sleep sent to Google Fit'), out.rem);
     addDaily(fit(sl('awake', 'Awake during the night', 'min', 0), 'Sleep sent to Google Fit'), out.awake);
+  }
+
+  // Health searches from a search history (the optional health-searches module): counts per day, a measure of worry, never of symptoms.
+  if (has('worry_daily')) {
+    const rows = vault.prepare('SELECT date, all_searches, health_searches, naming_serious_illness, health_searches_at_night FROM worry_daily WHERE date IS NOT NULL ORDER BY date').all() as Row[];
+    const ws = (id: string, label: string, col: string) => addDaily({ id: `search:${id}`, label, group: 'Mind', unit: 'searches', kind: 'daily', agg: 'sum', source: 'Search history', decimals: 0 },
+      rows.filter(r => r[col] != null).map(r => ({ day: r.date as string, value: r[col] as number })));
+    ws('all', 'All searches', 'all_searches'); ws('health', 'Health searches', 'health_searches');
+    ws('serious', 'Searches naming a serious illness', 'naming_serious_illness'); ws('health_night', 'Health searches at night', 'health_searches_at_night');
   }
 
   // Lab results: every numeric value, kept as individual points with the range printed on its report.

@@ -80,6 +80,8 @@ export const routes: Record<string, Handler> = {
     studies: v.has('studies') ? all(v.db, 'SELECT image_id AS id, image_title AS title, date, modality, report_file, summary, has_report, rot_dir, rot_n, rot_label FROM studies WHERE image_id IS NOT NULL ORDER BY date DESC') : [],
     series: v.has('imaging_series') ? all(v.db, 'SELECT study, idx, dir, name, what, plane, n, orig, thick FROM imaging_series ORDER BY study, idx') : [],
     extras: v.has('imaging_extras') ? all(v.db, 'SELECT study, kind, path, title, note FROM imaging_extras') : [],
+    // pictures kept with the record that belong to no study: what each shows, as described when it was filed
+    pictures: v.has('images') ? all(v.db, "SELECT file, origin, sent, kind, title, fields, note FROM images ORDER BY coalesce(sent, file)") : [],
     dental: v.has('dental') ? all(v.db, 'SELECT tooth, finding, treatment, kind, source_file, source_title FROM dental') : [],
     studyCount: v.has('studies') ? (one(v.db, 'SELECT count(*) AS n FROM studies')?.n ?? 0) : 0,
     // the original image files of each scan, series by series: how many, how large, and how finely spaced
@@ -93,7 +95,7 @@ export const routes: Record<string, Handler> = {
     loose: v.has('imaging_extras') ? all(v.db, "SELECT kind, path, title, note FROM imaging_extras WHERE study IS NULL") : [],
   }),
 
-  '/api/profile': v => ({ ...profile(v), recorded: recorded(v) }),
+  '/api/profile': v => ({ ...profile(v), recorded: recorded(v), modules: v.has('modules') ? all(v.db, 'SELECT name, title, tables, about FROM modules ORDER BY rowid') : [] }),
   '/api/summary': v => summary(v),
   '/api/medications': v => medications(v),
   '/api/sleep': v => sleep(v),

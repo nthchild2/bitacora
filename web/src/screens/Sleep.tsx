@@ -18,7 +18,7 @@ interface SleepData {
   tests?: SleepTest[]; machine?: Machine | null; oxygen?: OxygenGroup[];
   settings: { current: { label: string; value: string; unit: string | null }[]; changes: { date: string; label: string; from: string; to: string; unit: string | null }[] };
 }
-interface NightData { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][]; hr: [number, number][]; spo2: [number, number][]; machine: [number, number | null, number | null, number | null][] }
+interface NightData { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][]; hr: [number, number][]; spo2: [number, number][]; machine: [number, number | null, number | null, number | null][]; online?: [number, number, string][]; quiet?: { last: string | null; first: string | null; minutes: number | null; quality: string | null; note: string | null; edges?: number[] } | null }
 
 const RANGES: [string, string, number | null][] = [['3m', '3M', 92], ['6m', '6M', 183], ['1y', '1Y', 365], ['all', 'All', null]];
 const STAGE: Record<string, { label: string; color: string }> = {
@@ -253,7 +253,7 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
   const i = all.findIndex(n => n.d === d), night = all[i];
   const L = 128, pw = Math.max(60, w - L - 8);
   const ok = data && data.d === d;
-  const ext = ok ? [...data.stages.map(s => [s[0], s[1]]), ...data.mask].flat() : [];
+  const ext = ok ? [...data.stages.map(s => [s[0], s[1]]), ...data.mask, data.quiet?.edges ?? []].flat() : [];
   const a = ext.length ? Math.max(0, Math.min(...ext) - 20) : 600, b = ext.length ? Math.min(1440, Math.max(...ext) + 20) : 1200;
   const x = scaleLinear().domain([a, b]).range([L, L + pw]);
   const hourTicks: number[] = []; for (let m = Math.ceil(a / 60) * 60; m <= b; m += b - a > 480 ? 120 : 60) hourTicks.push(m);
@@ -266,9 +266,10 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
     { label: 'Mask pressure', unit: 'cmH₂O', pts: within(data.machine).filter(r => r[1] != null).map(r => [r[0], r[1]!] as [number, number]), color: 'var(--c-air)' },
     { label: 'Leak', unit: 'L/min', pts: within(data.machine).filter(r => r[2] != null).map(r => [r[0], r[2]!] as [number, number]), color: 'var(--c-body)' },
   ].filter(p => p.pts.length > 1);
-  const ST = 18, stagesH = rows.length * ST, evH = evRows.length * 14, PH = 62, GAP = 16;
-  const top = { stages: 6, mask: 6 + stagesH + 8, ev: 6 + stagesH + 8 + 14 + 6 };
-  const p0 = top.ev + evH + GAP, H = p0 + panels.length * (PH + GAP) + 8;
+  const online = ok ? within(data.online ?? []) : [];
+  const ST = 18, stagesH = rows.length * ST, evH = evRows.length * 14, PH = 62, GAP = 16, onH = online.length ? 20 : 0;
+  const top = { stages: 6, mask: 6 + stagesH + 8, ev: 6 + stagesH + 8 + 14 + 6, online: 6 + stagesH + 8 + 14 + 6 + evH + 6 };
+  const p0 = top.ev + evH + onH + GAP, H = p0 + panels.length * (PH + GAP) + 8;
   const near = (pts: [number, number][], m: number, tol: number) => { let best: [number, number] | null = null; for (const p of pts) if (Math.abs(p[0] - m) <= tol && (!best || Math.abs(p[0] - m) < Math.abs(best[0] - m))) best = p; return best; };
   const stageAt = (m: number) => (ok ? data.stages.find(s => m >= s[0] && m < s[1])?.[2] : undefined);
   return (
@@ -280,6 +281,7 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
           {night && all.some(n => n.mask > 0) && <span className="factchip">{night.mask ? <>Mask on <b>{dur(night.mask)}</b></> : 'Mask not used'}</span>}
           {night && night.asleep > 0 && night.mask > 0 && <span className="factchip"><b>{Math.round((night.covered / night.asleep) * 100)}%</b> of sleep covered</span>}
           {night && ahi(night) != null && <span className="factchip"><b>{fmtNum(ahi(night), 1)}</b> events an hour</span>}
+          {ok && data.quiet?.last && data.quiet?.first && <span className="factchip" title={data.quiet.note ?? undefined}>Online until <b>{data.quiet.last.slice(11, 16)}</b>, back at <b>{data.quiet.first.slice(11, 16)}</b></span>}
           <button className="chipbtn" disabled={i <= 0} onClick={() => onPick(all[i - 1].d)} aria-label="Previous night">←</button>
           <button className="chipbtn" disabled={i < 0 || i >= all.length - 1} onClick={() => onPick(all[i + 1].d)} aria-label="Next night">→</button>
         </div>
@@ -296,6 +298,8 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
             {data.mask.map((s, k) => <rect key={k} x={x(s[0])} width={Math.max(1, x(s[1]) - x(s[0]))} y={top.mask + 2} height={10} rx={4} fill="var(--c-air)" />)}
             {evRows.map((k, r) => <g key={k}><text x={L - 8} y={top.ev + r * 14 + 7} dy="0.32em" textAnchor="end">{k.replace(' Apnea', '')}</text>
               {data.events.filter(e => e[1] === k).map((e, j) => <rect key={j} x={x(e[0]) - 1} width={2} y={top.ev + r * 14 + 2} height={10} fill="var(--ink-2)" />)}</g>)}
+            {online.length > 0 && <g><text x={L - 8} y={top.online + 7} dy="0.32em" textAnchor="end">Online</text>
+              {online.map((o, j) => <rect key={j} x={x(o[0]) - 1} width={2} y={top.online + 2} height={10} fill="var(--c-body)" opacity={o[1] ? 1 : 0.35} />)}</g>}
             {panels.map((p, k) => {
               const vs = p.pts.map(q => q[1]), lo = Math.min(...vs), hi = Math.max(...vs), y = scaleLinear().domain(lo === hi ? [lo - 1, hi + 1] : [lo, hi]).range([p0 + k * (PH + GAP) + PH, p0 + k * (PH + GAP) + 4]);
               const gaps: [number, number][][] = []; let cur: [number, number][] = [];
@@ -321,6 +325,7 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
             <div className="t-date">{clock(at.m)}{stageAt(at.m) ? ` · ${STAGE[stageAt(at.m)!]?.label}` : ''}{data.mask.some(s => at.m >= s[0] && at.m <= s[1]) ? ' · mask on' : ''}</div>
             {panels.map(p => { const hit = near(p.pts, at.m, p.dots ? 20 : 3); return hit && <div key={p.label} className="t-row"><i style={{ width: 10, height: 10, borderRadius: 3, background: p.color }} /><b>{fmtNum(hit[1], hit[1] < 20 ? 1 : 0)} {p.unit}</b><span>{p.label}</span></div>; })}
             {data.events.filter(e => Math.abs(e[0] - at.m) < 1.5).map((e, k) => <div key={k} className="t-date" style={{ margin: 0 }}>{e[1]}{e[2] ? `, ${e[2]} s` : ''}</div>)}
+            {online.filter(o => Math.abs(o[0] - at.m) < 2).slice(0, 4).map((o, k) => <div key={`o${k}`} className="t-date" style={{ margin: 0 }}>Online: {o[2]}</div>)}
           </div>
         )}
       </div>

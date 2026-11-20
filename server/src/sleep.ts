@@ -171,8 +171,15 @@ export function sleepNight(v: Vault, d: string) {
       FROM cpap_pld p JOIN cpap_sessions s ON s.id=p.session_id WHERE s.kind='PLD' AND s.start >= ? AND s.start < ? GROUP BY 1 ORDER BY 1`, from, to)
     .map(r => [Math.floor(minute(r.m + ':00', d)), r.press == null ? null : Math.round(r.press * 100) / 100, r.leak == null ? null : Math.round(r.leak * 60 * 10) / 10, r.rr == null ? null : Math.round(r.rr * 10) / 10]);
   const spo2Scale = v.has('records') && (all(v.db, "SELECT max(value) AS m FROM records WHERE type='OxygenSaturation'")[0]?.m ?? 100) <= 1 ? 100 : 1;
+  // activity online during the night (the optional time-online module): each moment, and the quiet stretch worked out for the night
+  const next = to.slice(0, 10);
+  const online = !v.has('online_moments') ? [] : all(v.db, 'SELECT time, kind, source, product, strength FROM online_moments WHERE day IN (?, ?) AND time >= ? AND time < ? ORDER BY time', d, next, from, to)
+    .map(r => [Math.floor(minute(r.time, d)), r.strength === 'strong' ? 1 : 0, [r.product ?? r.source, r.kind].filter(Boolean).join(', ')]);
+  const q = !v.has('online_nights') ? null : (all(v.db, 'SELECT last_active AS last, first_active AS first, quiet_minutes AS minutes, quality, note FROM online_nights WHERE night = ?', d)[0] ?? null);
+  // the quiet stretch's ends as minutes on the night's axis, so the chart can take them in
+  const quiet = q && { ...q, edges: [q.last, q.first].filter(Boolean).map(s => Math.floor(minute(s, d))).filter(m => m >= 0 && m <= 1440) };
   return {
-    d, stages: n?.stages ?? [], mask: n?.mask ?? [], events: n?.events ?? [],
+    d, stages: n?.stages ?? [], mask: n?.mask ?? [], events: n?.events ?? [], online, quiet,
     hr: v.has('records') ? perMinute('HeartRate') : [], spo2: v.has('records') ? perMinute('OxygenSaturation', spo2Scale) : [], machine,
   };
 }

@@ -9,7 +9,8 @@ interface Extra { study: string | null; kind: string; path: string; title: strin
 export interface Tooth { tooth: string; finding: string; treatment: string; kind: string; source_file: string | null; source_title: string | null }
 interface FileSeries { date: string; series: string | null; number: string | null; modality: string | null; n: number; rows: number | null; cols: number | null; pixel: string | null; slice: string | null }
 interface Volume3d { date: string; modality: string; title: string | null; study: string | null; studyId: string | null }
-interface ImagingData { studies: Study[]; series: SeriesRow[]; extras: Extra[]; dental: Tooth[]; studyCount: number; files?: FileSeries[] }
+interface Picture { file: string; origin: string | null; sent: string | null; kind: string | null; title: string; fields: string | null; note: string | null }
+interface ImagingData { studies: Study[]; series: SeriesRow[]; extras: Extra[]; dental: Tooth[]; studyCount: number; files?: FileSeries[]; pictures?: Picture[] }
 const TEETH = 'teeth'; // the card for the dental chart and the panoramic view, which are a study of their own
 
 const src = (study: string, dir: string, i: number) => `/files/imaging/${study}/${dir}/${String(i).padStart(4, '0')}.jpg`;
@@ -86,6 +87,17 @@ export function Imaging() {
             </section>
           )}
         </div>
+      )}
+
+      {(data.pictures?.length ?? 0) > 0 && (
+        <section className="surface">
+          <header><h2>Other pictures</h2><span>Kept with the record, with no study of their own</span></header>
+          {data.pictures!.map(p => {
+            let f: Record<string, unknown> = {}; try { f = p.fields ? JSON.parse(p.fields) : {}; } catch { /* described in words only */ }
+            const facts = Object.entries(f).filter(([, val]) => val != null && val !== '').map(([k, val]) => `${k.replace(/_/g, ' ')}: ${val}`);
+            return <div key={p.file} className="kv-row"><span><b style={{ fontWeight: 650 }}>{p.title}</b>{p.note && <span className="muted"> · {p.note}</span>}{facts.length > 0 && <div className="small muted">{facts.join(' · ')}</div>}</span><span className="kv-right small muted">{p.file}</span></div>;
+          })}
+        </section>
       )}
     </div>
   );

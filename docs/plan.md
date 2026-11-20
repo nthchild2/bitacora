@@ -117,6 +117,16 @@ Done, with two changes to the list above:
 
 On the first vault, the only API responses that changed are the appointment list (the session dates), the Labs panels, and the developer data browser. Mind and Profile are identical. An empty vault builds, lists no modules, and every screen answers.
 
+### Every table on a screen (done, 20 November 2026)
+All data listed 11 tables that no screen read. Two were read through queries the detector could not see, and now name their tables in full. The other nine now have a place:
+- **Mind:** medicines searched for, with each one's courses in the record and a count by year, and activity online by hour of the day.
+- **Trends:** health searches per day, as four daily measures (all searches, health searches, at night, naming a serious illness). They also appear in Insights and in the overview's coverage.
+- **Sleep:** each night's view has an Online lane with every moment of activity, and the night's last and first moments online. The chart widens to take them in.
+- **Profile:** the stays whose readings were moved onto local time, and the optional parts of the record.
+- **Imaging:** pictures kept with the record that belong to no study.
+
+All data now lists no table that no screen reads. Views were never in that list.
+
 ### 4. Put the measures layer in the vault
 The app builds a catalogue of measures, one value per measure per day, and individual points for labs. Move that into the pipeline so the vault holds it.
 - Every reader gets one shape.
