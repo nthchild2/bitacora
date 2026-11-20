@@ -9,7 +9,7 @@ export interface Spans { treatments: Treatment[]; events: LifeEvent[]; condition
 export interface Followup { level: string; title: string; found: string; gap: string; ask: string; date: string; file: string | null; reported: number }
 export interface Overview {
   today: string; built: string;
-  profile: { detail: string; value: string; basis: string }[];
+  name: string | null;
   followups: Followup[];
   coverage: { source: string; first: string; last: string; measures: number; points: number }[];
 }

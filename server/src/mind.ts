@@ -22,9 +22,9 @@ export function mind(v: Vault) {
 
     // every dated contact with a mental-health clinician, from whichever list holds it
     const contacts: { date: string; who: string; kind: string; status: string; sure: string; source: string }[] = [];
-    if (v.has('doctoralia_appointments')) for (const r of all(v.db, 'SELECT date, doctor, specialty, service, status FROM doctoralia_appointments ORDER BY date'))
-      if (MIND.test(`${r.specialty ?? ''} ${r.service ?? ''}`)) contacts.push({ date: r.date, who: r.doctor, kind: PSYCHIATRY.test(`${r.specialty ?? ''} ${r.service ?? ''}`) ? 'Psychiatry' : 'Psychology and therapy', status: r.status, sure: sure(r.status), source: 'Doctoralia' });
-    if (v.has('appointments')) for (const r of all(v.db, 'SELECT date, who, kind, status, basis FROM appointments ORDER BY date'))
+    if (v.has('appointments')) for (const r of all(v.db, "SELECT date, who, specialty, service, status FROM appointments WHERE source = 'doctoralia' ORDER BY date"))
+      if (MIND.test(`${r.specialty ?? ''} ${r.service ?? ''}`)) contacts.push({ date: r.date, who: r.who, kind: PSYCHIATRY.test(`${r.specialty ?? ''} ${r.service ?? ''}`) ? 'Psychiatry' : 'Psychology and therapy', status: r.status, sure: sure(r.status), source: 'Doctoralia' });
+    if (v.has('appointments')) for (const r of all(v.db, "SELECT date, who, kind, status, basis FROM appointments WHERE source = 'record' ORDER BY date"))
       if (MIND.test(`${r.who ?? ''} ${r.kind ?? ''}`)) contacts.push({ date: r.date, who: r.who, kind: PSYCHIATRY.test(`${r.who} ${r.kind}`) ? 'Psychiatry' : 'Psychology and therapy', status: r.status, sure: sure(r.status), source: r.basis });
     const seen = new Set(contacts.map(c => `${c.date}|${c.who.toLowerCase()}`));
     if (v.has('therapy_sessions')) for (const r of all(v.db, 'SELECT clinician, date FROM therapy_sessions ORDER BY date'))
@@ -65,10 +65,10 @@ export function mind(v: Vault) {
 /** Every appointment on record, from the booking site and from calendar, email, messages and maps, with how sure each one is. */
 export function appointments(v: Vault) {
   const out: Row[] = [];
-  if (v.has('doctoralia_appointments')) for (const r of all(v.db, 'SELECT date, time, doctor, specialty, place, online, service, status, basis FROM doctoralia_appointments'))
-    out.push({ date: r.date, time: r.time, who: r.doctor, what: [r.specialty, r.service].filter(Boolean).join(' · ') || null, place: r.online ? 'Online' : r.place, status: r.status, basis: r.basis, source: 'Doctoralia' });
-  if (v.has('appointments')) for (const r of all(v.db, 'SELECT date, time, who, kind, place, status, basis FROM appointments'))
-    out.push({ date: r.date, time: r.time, who: r.who, what: r.kind, place: r.place, status: r.status, basis: r.basis, source: 'Calendar, email and maps' });
+  if (v.has('appointments')) for (const r of all(v.db, "SELECT date, time, who, kind, specialty, place, online, service, status, basis, source FROM appointments ORDER BY source = 'record', rowid"))
+    out.push(r.source === 'doctoralia'
+      ? { date: r.date, time: r.time, who: r.who, what: [r.specialty, r.service].filter(Boolean).join(' · ') || null, place: r.online ? 'Online' : r.place, status: r.status, basis: r.basis, source: 'Doctoralia' }
+      : { date: r.date, time: r.time, who: r.who, what: r.kind, place: r.place, status: r.status, basis: r.basis, source: 'Calendar, email and maps' });
   return out.sort((a, b) => (`${a.date} ${a.time ?? ''}` < `${b.date} ${b.time ?? ''}` ? 1 : -1));
 }
 

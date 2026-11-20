@@ -192,8 +192,6 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
 
   // Lab results: every numeric value, kept as individual points with the range printed on its report.
   if (has('results')) {
-    const grp = new Map<string, string>();
-    if (has('labs')) for (const r of vault.prepare('SELECT DISTINCT test_key, grp FROM labs WHERE grp IS NOT NULL').all() as Row[]) grp.set(r.test_key, r.grp);
     const rows = vault.prepare(`SELECT id, date, test, test_key, panel, unit, value_num, ref_low, ref_high, flag, raw, source_file, source FROM results
         WHERE value_num IS NOT NULL AND date IS NOT NULL ORDER BY date`).all() as Row[];
     const by = new Map<string, Row[]>();
@@ -205,7 +203,7 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
     // they are one test: the lab's own figure is kept for the draws it printed, and the worked-out one fills the rest.
     const worked = (rs: Row[]) => rs.every(r => r.source === 'calculated');
     const near = (a: number, b: number) => Math.abs(a - b) <= 0.005 * Math.max(1, Math.abs(a), Math.abs(b));
-    const groupOf = (r: Row) => grp.get(r.test_key) ?? r.panel ?? '';
+    const groupOf = (r: Row) => r.panel ?? '';
     for (const [cid, crs] of [...by]) {
       if (!worked(crs)) continue;
       for (const [rid, rrs] of by) {
@@ -222,7 +220,7 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
     for (const [id, rs] of by) {
       const last = rs[rs.length - 1];
       const calc = rs.every(r => r.source === 'calculated'), part = !calc && rs.some(r => r.source === 'calculated');
-      const m: Metric = { id, label: last.test, group: grp.get(last.test_key) ?? last.panel ?? 'Other tests', unit: last.unit ?? '', kind: 'points', agg: 'mean',
+      const m: Metric = { id, label: last.test, group: last.panel ?? 'Other tests', unit: last.unit ?? '', kind: 'points', agg: 'mean',
         source: calc ? 'Calculated from lab results' : part ? 'Lab reports, and calculated for draws the lab gave no figure' : 'Lab reports', decimals: decimalsOf(rs.map(r => r.value_num)) };
       for (const r of rs) insP.run(id, r.date, r.value_num, r.ref_low, r.ref_high, r.flag ?? flagOf(r.value_num, r.ref_low, r.ref_high), r.raw, r.source_file, r.id);
       m.first = rs[0].date; m.last = last.date; m.n = rs.length; metrics.push(m);

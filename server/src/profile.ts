@@ -31,7 +31,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const fmtDate = (d: string) => `${+d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 
 export function profile(v: Vault) {
-  const stored: Row[] = v.has('profile_facts') ? all(v.db, 'SELECT * FROM profile_facts') : [];
+  const stored: Row[] = v.has('profile_facts') ? all(v.db, "SELECT * FROM profile_facts WHERE key NOT LIKE 'apple_health.%'") : [];
   const by = new Map(stored.map(f => [f.key, f]));
   const facts: Fact[] = stored.map(f => {
     const k = KEYS[f.key];
@@ -150,7 +150,7 @@ export function summary(v: Vault) {
 /** What the devices themselves hold about the person: the details set in Apple Health, and the time zones the watch recorded sleep in, stay by stay. */
 export function recorded(v: Vault) {
   return cached(v, 'profile:recorded', () => {
-    const me = !v.has('me') ? [] : all(v.db, 'SELECT key, value FROM me').filter(r => r.value && !/NotSet$/.test(r.value));
+    const me = !v.has('profile_facts') ? [] : all(v.db, "SELECT substr(key, 14) AS key, value FROM profile_facts WHERE key LIKE 'apple_health.%'").filter(r => r.value && !/NotSet$/.test(r.value));
     // sleep is recorded with the time zone the person was in: the usual one is home, and any other is a stay away
     const days = !(v.has('record_meta') && v.has('records')) ? [] : all(v.db, "SELECT m.value AS zone, substr(r.start,1,10) AS day FROM record_meta m JOIN records r ON r.id = m.record_id WHERE m.key='HKTimeZone' GROUP BY 1, 2 ORDER BY 2");
     const tally = new Map<string, number>();

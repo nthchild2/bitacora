@@ -53,7 +53,7 @@ Built and working for the first vault:
 
 Known gaps:
 - **Second vault:** nothing has been run on another person's data. An empty vault builds, and the app mostly survives it. See `screen-review.md`.
-- **Database:** 88 tables. About 40 are generic, 13 are shaped by one device, and about 23 exist only because of the first vault.
+- **Database:** 88 tables before step 2, five fewer since. About 40 are generic, 13 are shaped by one device, and about 23 exist only because of the first vault.
 - **Screens:** eight of 18 work for anyone with device data. Eight are generic in design but need hand-written content. Sleep is built around one machine, and Mind on one person's data. Fixed lists of measures sit in the code of Trends, Replay and Insights.
 - **Pipeline leftovers:** one table's columns are still written into `build_db.py`. Six scripts still name the first vault's folder.
 
@@ -86,7 +86,7 @@ Done when every screen opens on an empty vault and says something useful.
 
 All three are in place. Sleep and Home hide the CPAP's parts when there is no machine. Other devices have not been checked the same way: a vault with Google Fit and no Apple Health, for example.
 
-### 2. Consolidate duplicates
+### 2. Consolidate duplicates (done, 19 November 2026)
 
 | Tables | What is there | Becomes |
 |---|---|---|
@@ -98,6 +98,8 @@ All three are in place. Sleep and Home hide the CPAP's parts when there is no ma
 `timeline` is a view over `events` and lab reports. It is not a duplicate and stays.
 
 Done when each pair is one table and both apps show the same as before.
+
+All four are merged. Each old name is a view, and the builder moves an older vault into the new shape by itself. On the first vault, every other table came out identical. 72 of 83 saved API responses are identical. The rest are the data browser showing the new columns, the vault listing one table fewer, and the overview returning the person's name in place of an 18-row profile list the app only read the name from. An empty vault builds and every screen answers. Two things changed on purpose: `labs` now also shows 71 results read by hand that it lacked, and appointments carry a `source` column (`record` or `doctoralia`). The old `profile` table's display rows are gone. Every doctor, surgery and device in it already had its own table.
 
 ### 3. Make the first vault's tables generic
 - `catecholamines` and `serology` become results with a panel name.

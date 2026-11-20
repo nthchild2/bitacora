@@ -203,7 +203,7 @@ const covers = (label: string | null, modality: string) => { const l = (label ??
 /** Series with enough slices that are thin, or no thicker than twice their pixel size: the ones where a block of values is what the scanner recorded, not a guess. */
 export function volumes(v: Vault): VolumeSeries[] {
   if (!v.has('dicom_files')) return [];
-  const cards = v.has('imaging_studies') ? all(v.db, 'SELECT id, date, title, modality FROM imaging_studies') : [];
+  const cards = v.has('studies') ? all(v.db, 'SELECT image_id AS id, date, image_title AS title, modality FROM studies WHERE image_id IS NOT NULL') : [];
   const listed = v.has('studies') ? all(v.db, 'SELECT date, type, name FROM studies') : [];
   return all(v.db, `SELECT substr(date,1,4) || '-' || substr(date,5,2) || '-' || substr(date,7,2) AS date, series_number AS number, coalesce(series, '') AS series, max(modality) AS modality,
       count(*) AS n, min(rows) AS rows, min(cols) AS cols, max(study) AS study FROM dicom_files

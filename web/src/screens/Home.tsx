@@ -24,7 +24,7 @@ export function Home({ route, overview }: { route: Route; overview: Overview }) 
   const { data: insights } = useApi<{ out: OutLab[]; tests: number }>('/api/insights');
   const { data: summary } = useApi<{ current: Med[] }>('/api/summary');
   const now = new Date(), hour = now.getHours();
-  const name = overview.profile.find(p => p.detail === 'Name')?.value.split(' ')[0];
+  const name = overview.name?.split(' ')[0];
   const lastNight = sleep ? [...sleep.nights].reverse().find(n => n.asleep > 60) : undefined;
 
   return (

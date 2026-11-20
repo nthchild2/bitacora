@@ -46,7 +46,7 @@ export const routes: Record<string, Handler> = {
     return {
       today: latest ?? new Date().toISOString().slice(0, 10),
       built: one(v.cache, "SELECT value FROM meta WHERE key='built'")?.value,
-      profile: v.has('profile') ? all(v.db, 'SELECT detail, value, basis FROM profile') : [],
+      name: v.has('profile_facts') ? (one(v.db, "SELECT value FROM profile_facts WHERE key = 'name'")?.value ?? null) : null,
       followups: v.has('followups') ? all(v.db, 'SELECT level, title, found, gap, ask, date, source_file AS file, reported FROM followups') : [],
       coverage,
     };
@@ -79,7 +79,7 @@ export const routes: Record<string, Handler> = {
   '/api/tile': async (_v, q) => { const n = (k: string) => Number(q.get(k) ?? NaN), png = await tile(n('z'), n('x'), n('y')); return png ? sendBytes(png, 'image/png', 604800) : notFound(); },
 
   '/api/imaging': v => ({
-    studies: v.has('imaging_studies') ? all(v.db, 'SELECT id, title, date, modality, report_file, summary, has_report, rot_dir, rot_n, rot_label FROM imaging_studies ORDER BY date DESC') : [],
+    studies: v.has('studies') ? all(v.db, 'SELECT image_id AS id, image_title AS title, date, modality, report_file, summary, has_report, rot_dir, rot_n, rot_label FROM studies WHERE image_id IS NOT NULL ORDER BY date DESC') : [],
     series: v.has('imaging_series') ? all(v.db, 'SELECT study, idx, dir, name, what, plane, n, orig, thick FROM imaging_series ORDER BY study, idx') : [],
     extras: v.has('imaging_extras') ? all(v.db, 'SELECT study, kind, path, title, note FROM imaging_extras') : [],
     dental: v.has('dental') ? all(v.db, 'SELECT tooth, finding, treatment, kind, source_file, source_title FROM dental') : [],

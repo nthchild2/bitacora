@@ -31,7 +31,7 @@ const PATHS = [...NAV.flatMap(g => g.items.map(n => n.path)), '/visit', '/imagin
 export function App() {
   const route = useRoute('/today');
   const { data: overview, error } = useApi<Overview>('/api/overview');
-  const name = overview?.profile.find(p => p.detail === 'Name')?.value;
+  const name = overview?.name ?? undefined;
   const initials = name ? name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() : '';
   const tools = (
     <>
