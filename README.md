@@ -24,10 +24,26 @@ Then open http://127.0.0.1:5173.
 
 Bitácora names the kit at a tag (`"vault-kit": "git+https://github.com/nthchild2/vault-kit.git#v0.3.0"` in `web/package.json` and `server/package.json`), so it only changes when that tag is moved to a newer one. To try a change to the kit before it is tagged, point both lines at the local folder (`file:../../vault-kit`) and follow "Use it in an app" in the kit's README.
 
-- **API server:** `server/`, on 127.0.0.1:4317, built on the kit's server core (`vault-kit/server`). It opens the vault read-only. On first run, and whenever the vault file changes, it builds a cache of daily summaries in `~/.bitacora/cache/`, outside the vault. That takes a few seconds.
+- **API server:** `server/`, on 127.0.0.1:4317, built on the kit's server core (`vault-kit/server`). It opens the vault read-only. On first run, and whenever the vault file changes, it builds a cache of daily summaries in `~/.bitacora/cache/`, outside the vault (`BITACORA_CACHE` names another folder). That takes a few seconds.
 - **Web app:** `web/`, built with Vite, React and TypeScript on the kit's shell, controls and charts (`vault-kit/ui`). Charts are hand-built SVG using d3 scales.
 - **Scans in 3D.** Where a vault lists original scan files (`dicom_files`), Imaging offers a 3D view for CT, MR and PET series with at least 40 slices that are no thicker than 2.5 mm, or no thicker than twice their pixel size: three planes with a linked crosshair, and a block you can turn and cut. The server reads the original slices from the folder the vault's paths are relative to, on a background thread so other screens keep answering, averages them down by whole-number factors where the block would be too large, and keeps the result in `~/.bitacora/cache/volumes/` (30 to 110 MB per series). Series with thicker or fewer slices stay slice-only, because 3D would have to invent what lies between them. A scan with no slice pictures of its own still gets a card that opens its 3D view.
 - **Nothing leaves the computer, with one exception you switch on.** On Workouts, "Street map" draws a route over streets. The map images for the area shown are fetched from OpenStreetMap through the API server the first time and kept in `~/.bitacora/cache/tiles/`, so OpenStreetMap learns which map squares were asked for. It is off until you switch it on, and off again when you switch it off.
+
+## Tests
+
+```bash
+npm test
+```
+
+The tests open every screen on two test vaults that the vault pipeline builds: a made-up person with realistic data, and a person with no data at all. For each, they start the API server on it, ask every request the screens make, and open every screen in headless Chrome. A request that fails, or a screen that crashes or shows nothing, fails the test. They also build the web app, which typechecks it. A run takes about 30 seconds.
+
+They need the pipeline's folder, which holds `testvault/make.py`, named in `.env`:
+
+```bash
+echo 'VAULT_PIPELINE=/path/to/vault-pipeline' >> .env
+```
+
+`npm run test:own` also opens every screen on the vault named by `VAULT_DB`, using its usual cache. The tests write nothing outside a temporary folder except `web/dist`. Chrome is looked for in `/Applications`; set `CHROME` to its path elsewhere, or the screen checks are skipped.
 
 ## Screens
 

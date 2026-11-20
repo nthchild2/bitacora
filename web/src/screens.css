@@ -194,7 +194,7 @@ header + .rx-undated { border-top: 0; }
 .rx-fxrow:hover td { background: var(--fill); }
 .rx-fxbtn { display: inline-flex; gap: 8px; align-items: baseline; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .rx-fxopen td { background: var(--fill); padding: 12px 16px 14px 30px; }
-@media (max-width: 1000px) { .rx-detail { margin-left: 0; } .rx-nowrow { grid-template-columns: 10px minmax(0, 1fr) 18px; } .rx-nowsince { grid-column: 2; text-align: left; } .rx-nowname { flex-direction: column; gap: 0; } }
+@media (max-width: 1000px) { .rx-detail { margin-left: 0; } .rx-now > .rx-nowrow { max-height: none; } .rx-nowrow { grid-template-columns: 10px minmax(0, 1fr) 18px; } .rx-nowsince { grid-column: 2; text-align: left; } .rx-nowname { flex-direction: column; gap: 0; } }
 .rx-docs td:first-child, .rx-docs th:first-child { padding-left: 22px; width: 34%; }
 .rx-docs .rx-doc td { padding: 14px 0 6px; font-size: 13px; border-bottom: 1px solid var(--grid); }
 .rx-docs tbody:first-of-type .rx-doc td { padding-top: 8px; }

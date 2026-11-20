@@ -31,7 +31,7 @@ Bitácora becomes a product other people can use.
 | Duplicate tables | Consolidate |
 | One home for measurements | Not urgent. Proposal below |
 | Needs attention | Becomes computed. Not now |
-| Setup by hand, macOS only, no tests | Acceptable for now |
+| Setup by hand, macOS only | Acceptable for now. Tests exist since step 5 |
 | Hosting | The product will be hosted. Not worked on yet |
 | A device the person doesn't have | Hide its parts, and say the app supports that data. A CPAP is optional like any other |
 | How screens are organised | Around the body, as now |
@@ -52,7 +52,7 @@ Built and working for the first vault:
 - **Bitácora:** 18 screens on a shared design kit (`vault-kit`).
 
 Known gaps:
-- **Second vault:** nothing has been run on another person's data. An empty vault builds, and the app mostly survives it. See `screen-review.md`.
+- **Second vault:** a made-up person and an empty person are built and tested on every screen (step 5). No real second person's data has been run yet.
 - **Database:** 88 tables before step 2, five fewer since. About 40 are generic, 13 are shaped by one device, and about 23 exist only because of the first vault.
 - **Screens:** eight of 18 work for anyone with device data. Eight are generic in design but need hand-written content. Sleep is built around one machine, and Mind on one person's data. Fixed lists of measures sit in the code of Trends, Replay and Insights.
 - **Pipeline leftovers:** one table's columns are still written into `build_db.py`. Six scripts still name the first vault's folder.
@@ -137,12 +137,26 @@ The app builds a catalogue of measures, one value per measure per day, and indiv
 
 Do this when a second app needs the data, or when a third device is added.
 
-### 5. Prove it on a second vault
+### 5. Prove it on a second vault (made-up person done, 20 November 2026)
 - A made-up person with realistic data, checked into the repository as a test vault.
 - One real second person's Apple Health export.
 - Tests that build both and open every screen.
 
 Done when a change that breaks either vault fails a test.
+
+The made-up person and the tests are in place. A real second person's export is still to come.
+- **The made-up person** is Elena Prueba Sanz, written by `testvault/make.py` in the pipeline from a fixed seed, so every run builds the same vault. She has six months of Apple Watch and iPhone data, a trip to Madrid, three lab reports in Spanish, a clinical note, an ultrasound report, treatments, conditions and follow-ups. She has no CPAP, no Google Fit, no scans and no appointment lists. The script copies the pipeline's code into a temporary folder and builds there, so the first vault is never touched.
+- **The pipeline's tests** (`testvault/test_build.py`, 11 tests, about 3 seconds) build her and an empty person, and check what is in each: her Apple data, the trip on Madrid's clock, every lab result catalogued and quoted, the old names, and that a second build changes nothing.
+- **Bitácora's tests** (`npm test`, about 30 seconds) start the server on both vaults, ask every request the screens make and open every screen in headless Chrome. A planted crash in one screen and a planted error in one request both failed them. `npm run test:own` adds the first vault; it passes.
+
+Building her found five faults that only a new person would hit, all fixed:
+- The record builder stopped at a timeline event or study with no document.
+- The Apple Health stage stopped for anyone with no ECG, no workout routes or no earlier export.
+- At the edge of a trip, a row could start on one clock and end on another. A night that ended as the trip's stretch began came out seven hours longer. The first vault had 16 such rows around its March 2024 trip. A row's end now moves with its start. Rebuilt and checked: the first vault's only changes are those 16 end times, which correct two nights (20 and 24 March 2024) on Sleep.
+
+Two more, found while looking at her screens:
+- On Medications, the rows under "Taking now" overflowed at widths under 1000 pixels. Fixed.
+- The old `labs` view lists only results that carry the lab's own test key, so a new person's results, matched by printed name, do not appear in it. No screen reads it, so it is left as it is.
 
 ### 6. Intake
 In the order that makes each usable on its own:
