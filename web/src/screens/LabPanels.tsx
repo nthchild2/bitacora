@@ -32,11 +32,11 @@ export function MarkerPanel({ name, panel }: { name: string; panel: Panel | null
 
 const STATE: Record<string, [string, string]> = { high: ['pill high', 'Reactive'], low: ['pill low', 'Low'], warn: ['pill', 'Check'] };
 /** Tests whose result is a word, not a number: what was tested, what it said, and when. */
-export function SerologyPanel({ rows }: { rows: Serology[] }) {
+export function WordPanel({ name, rows }: { name: string; rows: Serology[] }) {
   if (!rows.length) return null;
   return (
     <section className="surface">
-      <div className="surface-head"><h2>Serology</h2><span>{rows.length} tests</span></div>
+      <div className="surface-head"><h2>{name}</h2><span>{rows.length} tests</span></div>
       <div className="table-wrap"><table>
         <thead><tr><th>Test</th><th>Result</th><th>Dates</th><th /></tr></thead>
         <tbody>{rows.map((r, i) => (

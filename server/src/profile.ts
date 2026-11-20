@@ -92,7 +92,7 @@ function careTeam(v: Vault) {
       if (e.category === 'visit') appts.add(e.date); else mentions.push(e.date);
     }
     if (v.has('doc_meta')) for (const d of all(v.db, `SELECT date FROM doc_meta WHERE copy_of IS NULL AND date IS NOT NULL AND ${like("coalesce(author,'') || ' ' || coalesce(issuer,'')")}`, ...args)) appts.add(d.date);
-    if (v.has('therapy_sessions')) for (const r of all(v.db, `SELECT date FROM therapy_sessions WHERE date IS NOT NULL AND ${like('clinician')}`, ...args)) appts.add(String(r.date).slice(0, 10));
+    if (v.has('appointments')) for (const r of all(v.db, `SELECT date FROM appointments WHERE source = 'sessions' AND date IS NOT NULL AND ${like('who')}`, ...args)) appts.add(String(r.date).slice(0, 10));
     const dates = [...appts].sort(), any = [...dates, ...mentions].sort();
     return { name: c.name, role: c.role, organization: !!c.organization, note: c.note, basis: c.basis, source: c.source,
       appointments: dates.length, first: dates[0] ?? any[0] ?? null, last: dates[dates.length - 1] ?? any[any.length - 1] ?? null, lastAppointment: dates[dates.length - 1] ?? null };

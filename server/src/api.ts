@@ -10,6 +10,7 @@ import { workouts, workout } from './workouts.ts';
 import { breathNight, breathWindow } from './breath.ts';
 import { activity, fitDay } from './activity.ts';
 import { volumes, volume, volumeFile } from './volume.ts';
+import { labPanels } from './panels.ts';
 import { tile } from './tiles.ts';
 import { body } from './body.ts';
 import { replay } from './replay.ts';
@@ -64,11 +65,8 @@ export const routes: Record<string, Handler> = {
     const words = v.has('results')
       ? all(v.db, "SELECT date, panel, test, value_text, ref, flag, source_file, raw FROM results WHERE value_num IS NULL AND value_text IS NOT NULL ORDER BY date")
       : [];
-    // panels a vault keeps as their own small tables: one row per marker with a value and a range for each date, and serology in words
-    const columns = (t: string) => all(v.db, `PRAGMA table_info(${t})`).map(c => c.name as string);
-    const catecholamines = v.has('catecholamines') ? { columns: columns('catecholamines'), rows: all(v.db, 'SELECT * FROM catecholamines') } : null;
-    const serology = v.has('serology') ? all(v.db, 'SELECT test, dates, result, state FROM serology') : [];
-    return { tests, points, words, catecholamines, serology };
+    // panels the lab catalogue groups results into: markers by date, or tests in words with their dates
+    return { tests, points, words, panels: labPanels(v) };
   },
 
   '/api/volumes': v => volumes(v),

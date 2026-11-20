@@ -27,7 +27,7 @@ export function mind(v: Vault) {
     if (v.has('appointments')) for (const r of all(v.db, "SELECT date, who, kind, status, basis FROM appointments WHERE source = 'record' ORDER BY date"))
       if (MIND.test(`${r.who ?? ''} ${r.kind ?? ''}`)) contacts.push({ date: r.date, who: r.who, kind: PSYCHIATRY.test(`${r.who} ${r.kind}`) ? 'Psychiatry' : 'Psychology and therapy', status: r.status, sure: sure(r.status), source: r.basis });
     const seen = new Set(contacts.map(c => `${c.date}|${c.who.toLowerCase()}`));
-    if (v.has('therapy_sessions')) for (const r of all(v.db, 'SELECT clinician, date FROM therapy_sessions ORDER BY date'))
+    if (v.has('appointments')) for (const r of all(v.db, "SELECT who AS clinician, date FROM appointments WHERE source = 'sessions' ORDER BY date"))
       if (!seen.has(`${r.date}|${String(r.clinician).toLowerCase()}`)) contacts.push({ date: r.date, who: r.clinician, kind: 'Psychology and therapy', status: 'took place', sure: 'held', source: 'Session dates' });
     contacts.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     const by = new Map<string, { who: string; kind: string; first: string; last: string; held: number; planned: number; cancelled: number; moved: number }>();
@@ -68,7 +68,7 @@ export function appointments(v: Vault) {
   if (v.has('appointments')) for (const r of all(v.db, "SELECT date, time, who, kind, specialty, place, online, service, status, basis, source FROM appointments ORDER BY source = 'record', rowid"))
     out.push(r.source === 'doctoralia'
       ? { date: r.date, time: r.time, who: r.who, what: [r.specialty, r.service].filter(Boolean).join(' · ') || null, place: r.online ? 'Online' : r.place, status: r.status, basis: r.basis, source: 'Doctoralia' }
-      : { date: r.date, time: r.time, who: r.who, what: r.kind, place: r.place, status: r.status, basis: r.basis, source: 'Calendar, email and maps' });
+      : { date: r.date, time: r.time, who: r.who, what: r.kind, place: r.place, status: r.status, basis: r.basis, source: r.source === 'sessions' ? 'Session dates' : 'Calendar, email and maps' });
   return out.sort((a, b) => (`${a.date} ${a.time ?? ''}` < `${b.date} ${b.time ?? ''}` ? 1 : -1));
 }
 

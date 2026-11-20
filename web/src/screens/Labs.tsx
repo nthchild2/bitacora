@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ago, Badge, fmtDate, fmtMonth, fmtNum, fmtShort, href, PageHead, RangeBar, Segmented, useApi } from 'vault-kit/ui';
 import type { LabsData, Overview } from '../lib/api';
 import { openDoc, DocLink } from '../components/DocPanel';
-import { MarkerPanel, SerologyPanel } from './LabPanels';
+import { MarkerPanel, WordPanel } from './LabPanels';
 
 const ORDER = ['Metabolic', 'Lipids', 'Liver', 'Kidney', 'Blood count', 'Hormones', 'Minerals', 'Pancreas', 'Immune', 'Clotting'];
 
@@ -156,8 +156,9 @@ export function Labs({ overview }: { overview: Overview }) {
       </section>
       )}
 
-      <MarkerPanel name="Catecholamines, 24-hour urine" panel={data.catecholamines ?? null} />
-      <SerologyPanel rows={data.serology ?? []} />
+      {(data.panels ?? []).map(p => p.kind === 'markers'
+        ? <MarkerPanel key={p.name} name={p.name} panel={p} />
+        : <WordPanel key={p.name} name={p.name} rows={p.rows} />)}
       {data.words.length > 0 && (
         <section className="surface">
           <div className="surface-head"><h2>Results in words</h2><span>{data.words.length}</span></div>

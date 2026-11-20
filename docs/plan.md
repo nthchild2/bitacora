@@ -101,7 +101,7 @@ Done when each pair is one table and both apps show the same as before.
 
 All four are merged. Each old name is a view, and the builder moves an older vault into the new shape by itself. On the first vault, every other table came out identical. 72 of 83 saved API responses are identical. The rest are the data browser showing the new columns, the vault listing one table fewer, and the overview returning the person's name in place of an 18-row profile list the app only read the name from. An empty vault builds and every screen answers. Two things changed on purpose: `labs` now also shows 71 results read by hand that it lacked, and appointments carry a `source` column (`record` or `doctoralia`). The old `profile` table's display rows are gone. Every doctor, surgery and device in it already had its own table.
 
-### 3. Make the first vault's tables generic
+### 3. Make the first vault's tables generic (done, 20 November 2026)
 - `catecholamines` and `serology` become results with a panel name.
 - `therapy_sessions` and the appointment tables become events.
 - `dental` and `own_words` become facts.
@@ -109,6 +109,13 @@ All four are merged. Each old name is a view, and the builder moves an older vau
 - The scan entries and panel columns still in `build_db.py` move to the record.
 
 Done when the only tables specific to one person belong to a named optional module.
+
+Done, with two changes to the list above:
+- **Catecholamines and serology** were summaries of results already in `results`. A lab catalogue, `catalogue/labs.json` in the pipeline, maps each name a report prints to a standard test and panel. The Labs screen builds both panels from `results`, and the two tables are gone. This is the start of the catalogue of panels decided earlier. The hand-written remarks in the old summaries, such as a cutoff or "recent infection", are not shown; the values are in the full results list.
+- **Therapy session dates** went into `appointments` with their own source, since step 2 made that table general. This puts 47 more entries in the Records appointment list. They did not become events.
+- **Teeth, your own words, health searches and time online** are general in shape, so they stayed as tables and are registered as named optional modules in a `modules` table. A module is listed only when its tables hold rows.
+
+On the first vault, the only API responses that changed are the appointment list (the session dates), the Labs panels, and the developer data browser. Mind and Profile are identical. An empty vault builds, lists no modules, and every screen answers.
 
 ### 4. Put the measures layer in the vault
 The app builds a catalogue of measures, one value per measure per day, and individual points for labs. Move that into the pipeline so the vault holds it.
