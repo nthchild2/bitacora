@@ -55,7 +55,7 @@ Known gaps:
 - **Second vault:** a made-up person and an empty person are built and tested on every screen (step 5). No real second person's data has been run yet.
 - **Database:** 88 tables before step 2, five fewer since. About 40 are generic, 13 are shaped by one device, and about 23 exist only because of the first vault.
 - **Screens:** eight of 18 work for anyone with device data. Eight are generic in design but need hand-written content. Sleep is built around one machine, and Mind on one person's data. Fixed lists of measures sit in the code of Trends, Replay and Insights.
-- **Pipeline leftovers:** one table's columns are still written into `build_db.py`. Six scripts still name the first vault's folder.
+- **Pipeline leftovers:** one table's columns are still written into `build_db.py`. The scripts that read the originals find them through `sources.json` since 20 November 2026; two older ones (`spo2`, `watch`) still work from the retired dashboard's files.
 
 ## The generic model
 
@@ -157,6 +157,13 @@ Building her found five faults that only a new person would hit, all fixed:
 Two more, found while looking at her screens:
 - On Medications, the rows under "Taking now" overflowed at widths under 1000 pixels. Fixed.
 - The old `labs` view lists only results that carry the lab's own test key, so a new person's results, matched by printed name, do not appear in it. No screen reads it, so it is left as it is.
+
+### Pipeline leftovers (done, 20 November 2026)
+- **The scripts that read the originals** (Apple Health daily values, ECGs and routes, the CPAP card's daily and nightly summaries, ultrasound previews) named the first vault's folders. They now read `sources.json` through one small helper, as the builders do. The Apple export is read from its folder or, when that is gone, from its archive. A person without a source gets an empty file. The made-up person's build runs them, so her record now quotes live numbers, and a test reads her export from a zip.
+- **The old dashboard's night files** are no longer written.
+- **The CPAP pressure in the record.** The line comparing the reported pressure with the card quoted the median pressure at the mask, 4.5. It now quotes the median pressure delivered, 5.9, worked out at build time.
+
+On the first vault, each script's output came out identical from the archives, apart from the two new delivered-pressure fields. The vault's only change is that one line.
 
 ### 6. Intake
 In the order that makes each usable on its own:
