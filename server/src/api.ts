@@ -10,7 +10,7 @@ import { workouts, workout } from './workouts.ts';
 import { breathNight, breathWindow } from './breath.ts';
 import { activity, fitDay } from './activity.ts';
 import { volumes, volume, volumeFile } from './volume.ts';
-import { labPanels } from './panels.ts';
+import { labPanels, stdCols } from './panels.ts';
 import { tile } from './tiles.ts';
 import { body } from './body.ts';
 import { replay } from './replay.ts';
@@ -63,7 +63,8 @@ export const routes: Record<string, Handler> = {
     const tests = all(v.cache, "SELECT id, label, grp AS \"group\", unit, decimals, source, first, last, n FROM metrics WHERE kind='points' ORDER BY grp, label");
     const points = all(v.cache, 'SELECT metric, date, value, ref_low, ref_high, flag, source_file, raw FROM points ORDER BY date');
     const words = v.has('results')
-      ? all(v.db, "SELECT date, panel, test, value_text, ref, flag, source_file, raw FROM results WHERE value_num IS NULL AND value_text IS NOT NULL ORDER BY date")
+      ? all(v.db, `SELECT date, ${stdCols(v) ? 'coalesce(std_panel, panel) AS panel, coalesce(std_test, test) AS test' : 'panel, test'}, value_text, ref, flag, source_file, raw
+          FROM results WHERE value_num IS NULL AND value_text IS NOT NULL ORDER BY date${stdCols(v) ? ', std_rank' : ''}`)
       : [];
     // panels the lab catalogue groups results into: markers by date, or tests in words with their dates
     return { tests, points, words, panels: labPanels(v) };

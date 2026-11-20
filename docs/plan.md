@@ -117,6 +117,9 @@ Done, with two changes to the list above:
 
 On the first vault, the only API responses that changed are the appointment list (the session dates), the Labs panels, and the developer data browser. Mind and Profile are identical. An empty vault builds, lists no modules, and every screen answers.
 
+### The full lab catalogue (done, 20 November 2026)
+The catalogue in the pipeline (`catalogue/labs.json`) now covers every result in the first vault: 13 panels and 148 tests, each with a stable key and the names reports print for it. A result matches by its key, or else by its printed name. A panel can limit its names to the report headings they appear under, since "Glucosa" in a urine exam is urine glucose. Trends and Labs group, name and chart lab results by the catalogue's key, test and panel. Labs draws a table of its own only for the panels the catalogue marks: urinalysis, urine catecholamines and infection tests. 18 lab measures changed their ids to the catalogue's keys, so a saved link to one of them no longer opens it. A second person's labs will need their printed names added.
+
 ### Every table on a screen (done, 20 November 2026)
 All data listed 11 tables that no screen read. Two were read through queries the detector could not see, and now name their tables in full. The other nine now have a place:
 - **Mind:** medicines searched for, with each one's courses in the record and a count by year, and activity online by hour of the day.

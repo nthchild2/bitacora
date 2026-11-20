@@ -18,19 +18,22 @@ export function dateList(dates: string[]) {
 export type MarkerPanel = { name: string; kind: 'markers'; columns: string[]; rows: Row[] };
 export type WordPanel = { name: string; kind: 'words'; rows: { test: string; dates: string; result: string; state: string | null }[] };
 
+/** Whether this vault's results carry the catalogue's standard names. */
+export const stdCols = (v: Vault) => v.has('results') && all(v.db, 'PRAGMA table_info(results)').some(c => c.name === 'std_panel');
+
 export function labPanels(v: Vault): (MarkerPanel | WordPanel)[] {
-  if (!v.has('results')) return [];
-  const cols = all(v.db, 'PRAGMA table_info(results)').map(c => c.name as string);
-  if (!cols.includes('std_panel')) return [];
+  if (!stdCols(v)) return [];
+  // the panels the catalogue marks to be drawn as a table of their own, and how; a vault from before lab_panels shows every catalogued panel
+  const show = v.has('lab_panels') ? new Map(all(v.db, 'SELECT name, show FROM lab_panels WHERE show IS NOT NULL').map(r => [r.name as string, r.show as string])) : null;
   const rows = all(v.db, `SELECT std_panel AS panel, std_test AS test, std_rank AS rank, std_value AS word, date, value_num, value_text, unit, ref, flag
     FROM results WHERE std_panel IS NOT NULL AND date IS NOT NULL ORDER BY std_rank, date`);
   const panels = new Map<string, Row[]>();
   for (const r of rows) (panels.get(r.panel) ?? panels.set(r.panel, []).get(r.panel)!).push(r);
-  return [...panels].map(([name, rs]) => {
+  return [...panels].filter(([name]) => !show || show.has(name)).map(([name, rs]) => {
     const tests = new Map<string, Row[]>();
     for (const r of rs) (tests.get(r.test) ?? tests.set(r.test, []).get(r.test)!).push(r);
     // a panel is numbers when every result in it is a number; any result in words makes it a panel of words
-    if (rs.every(r => r.value_num != null && r.value_text == null)) {
+    if (show ? show.get(name) === 'markers' : rs.every(r => r.value_num != null && r.value_text == null)) {
       const dates = [...new Set(rs.map(r => r.date as string))].sort();
       const columns = ['marker', ...dates.map(day), ...dates.map(d => `${day(d)}_range`), 'high'];
       return {
@@ -51,7 +54,7 @@ export function labPanels(v: Vault): (MarkerPanel | WordPanel)[] {
       name, kind: 'words' as const,
       rows: [...tests].map(([test, ts]) => {
         const said = new Map<string, string[]>();   // each wording with the dates it was given
-        for (const r of ts) { const w = (r.word ?? r.value_text ?? String(r.value_num)) as string; (said.get(w) ?? said.set(w, []).get(w)!).push(r.date); }
+        for (const r of ts) { const w = (r.word ?? r.value_text ?? `${r.value_num}${r.unit ? ` ${r.unit}` : ''}`) as string; (said.get(w) ?? said.set(w, []).get(w)!).push(r.date); }
         const n = new Set(ts.map(r => r.date)).size;
         const result = said.size === 1 ? `${[...said.keys()][0]}${n > 1 ? ' every time' : ''}` : [...said].map(([w, ds]) => `${w} (${dateList(ds)})`).join('; ');
         const last = ts[ts.length - 1].date;

@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { APPLE_DETAILS, APPLE_EVENTS, APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
 
 type Row = Record<string, any>;
-const CACHE_VERSION = 12;
+const CACHE_VERSION = 13;
 
 export function cacheIsCurrent(cache: DatabaseSync, stamp: string): boolean {
   try {
@@ -215,8 +215,10 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
 
   // Lab results: every numeric value, kept as individual points with the range printed on its report.
   if (has('results')) {
-    const rows = vault.prepare(`SELECT id, date, test, test_key, panel, unit, value_num, ref_low, ref_high, flag, raw, source_file, source FROM results
-        WHERE value_num IS NOT NULL AND date IS NOT NULL ORDER BY date`).all() as Row[];
+    // the lab catalogue's standard key, name and panel stand in for the printed ones wherever a result has them
+    const std = (vault.prepare('PRAGMA table_info(results)').all() as Row[]).some(c => c.name === 'std_key');
+    const rows = vault.prepare(`SELECT id, date, ${std ? 'coalesce(std_test, test) AS test, coalesce(std_key, test_key) AS test_key, coalesce(std_panel, panel) AS panel' : 'test, test_key, panel'},
+        unit, value_num, ref_low, ref_high, flag, raw, source_file, source FROM results WHERE value_num IS NOT NULL AND date IS NOT NULL ORDER BY date`).all() as Row[];
     const by = new Map<string, Row[]>();
     for (const r of rows) {
       const key = r.test_key ? `lab:${r.test_key}` : `lab:${(r.test as string).toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g, '-').replace(/^-|-$/g, '')}`;
