@@ -167,12 +167,27 @@ On the first vault, each script's output came out identical from the archives, a
 
 ### 6. Intake
 In the order that makes each usable on its own:
-1. **Upload and parse** the structured exports.
+1. **Upload and parse** the structured exports. The pipeline side is done (20 November 2026); the app side is not.
 2. **Document reading with review.** A model proposes lab values and facts with their quotes. The check that already exists verifies them. The person approves each row.
 3. **The guided flow** for treatments, history and symptoms.
 4. **Drop anything.**
 
 The review step decides whether this works. The first record took days of judgment. The product needs that to feel like minutes of confirming.
+
+**6.1, the pipeline side (done, 20 November 2026).** `loaders/intake.py` in the pipeline takes the files a person gives and builds their vault in a folder of their own, with nothing set up by hand:
+- It recognises each file by what is inside: the zip the Health app makes, a ResMed CPAP card (folder or zip) and a Google Takeout with Fit. Anything else is reported and left out.
+- Each file is kept as given. The Apple export is read straight from its zip, so nothing is unpacked; only a zipped CPAP card is unpacked, because its files are read in place.
+- The home time zone is the one the person's watch or phone named most often.
+- Every script now takes the person's folder (record, worked-out files, previews, vault) from `VAULT_HOME`, so many people can be built from one copy of the code. Without it, the folder is the code's own, as for the first vault.
+
+Checked three ways:
+- The made-up person is now built through intake, from the zip an iPhone makes. The tests check that her zip is kept as given and never unpacked, that her time zone is read as Bogotá, and that nothing is written beside the code.
+- The first vault's own exports (Apple Health, the CPAP card and the Google Takeout) went through intake into a new folder. 23 of its 28 device tables are identical to the first vault's, 2.1 million Apple records among them. The other five hold what intake was not given: older copies of the CPAP card, an earlier Apple export and the hand-made record. Every screen opens on it.
+- The first vault now reads Apple Health from its archive, since its export folder is gone. Reloading it that way left every table identical.
+
+This found one more fault that only a new person would hit: the CPAP stage stopped for a card with no older copies beside it. Fixed.
+
+**6.1, the app side (not started).** The app cannot take a file yet. Its server only reads (GET only, vault opened read-only), so accepting an upload means a new kind of request that writes files and runs the pipeline. Until then, a person runs `intake.py` and opens the vault with `VAULT_DB`.
 
 ### 7. Computed attention
 Replace the hand-written follow-ups with ones worked out from the data. Insights already computes three candidates: a measure that changed against the 90 days before, a latest result outside its range, and a test not repeated in over a year. Two more come from documents: a test that was ordered with no result after it, and a recommendation with nothing following it.
