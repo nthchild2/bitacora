@@ -18,7 +18,7 @@ interface SleepData {
   tests?: SleepTest[]; machine?: Machine | null; oxygen?: OxygenGroup[];
   settings: { current: { label: string; value: string; unit: string | null }[]; changes: { date: string; label: string; from: string; to: string; unit: string | null }[] };
 }
-interface NightData { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][]; hr: [number, number][]; spo2: [number, number][]; machine: [number, number | null, number | null, number | null][]; online?: [number, number, string][]; quiet?: { last: string | null; first: string | null; minutes: number | null; quality: string | null; note: string | null; edges?: number[] } | null }
+interface NightData { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][]; hr: [number, number][]; spo2: [number, number][]; machine: [number, number | null, number | null, number | null][]; online?: [number, number, string][]; quiet?: { last: string | null; first: string | null; minutes: number | null; quality: string | null; note: string | null; edges?: number[] } | null; pressure?: { min: number; max: number; fixed: boolean } | null }
 
 const RANGES: [string, string, number | null][] = [['3m', '3M', 92], ['6m', '6M', 183], ['1y', '1Y', 365], ['all', 'All', null]];
 const STAGE: Record<string, { label: string; color: string }> = {
@@ -260,10 +260,12 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
   const within = <T extends unknown[]>(rows: T[]) => rows.filter(r => (r[0] as number) >= a && (r[0] as number) <= b);
   const rows = ['Awake', 'AsleepREM', 'AsleepCore', 'AsleepDeep'];
   const evRows = ['Central Apnea', 'Obstructive Apnea', 'Hypopnea'];
-  const panels: { label: string; unit: string; pts: [number, number][]; color: string; dots?: boolean }[] = !ok ? [] : [
+  const limit = ok && data.pressure && !data.pressure.fixed ? data.pressure.max : null;   // the most an automatic machine was allowed to give that night
+  const atLimit = limit == null || !ok ? 0 : within(data.machine).filter(r => r[1] != null && r[1] >= limit - 0.2).length;
+  const panels: { label: string; unit: string; pts: [number, number][]; color: string; dots?: boolean; limit?: number | null; short?: string }[] = !ok ? [] : [
     { label: 'Heart rate', unit: 'bpm', pts: within(data.hr), color: 'var(--c-heart)' },
     { label: 'Blood oxygen', unit: '%', pts: within(data.spo2), color: 'var(--c-move)', dots: true },
-    { label: 'Mask pressure', unit: 'cmH₂O', pts: within(data.machine).filter(r => r[1] != null).map(r => [r[0], r[1]!] as [number, number]), color: 'var(--c-air)' },
+    { label: 'Pressure delivered', short: 'Pressure', unit: 'cmH₂O', pts: within(data.machine).filter(r => r[1] != null).map(r => [r[0], r[1]!] as [number, number]), color: 'var(--c-air)', limit },
     { label: 'Leak', unit: 'L/min', pts: within(data.machine).filter(r => r[2] != null).map(r => [r[0], r[2]!] as [number, number]), color: 'var(--c-body)' },
   ].filter(p => p.pts.length > 1);
   const online = ok ? within(data.online ?? []) : [];
@@ -281,6 +283,7 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
           {night && all.some(n => n.mask > 0) && <span className="factchip">{night.mask ? <>Mask on <b>{dur(night.mask)}</b></> : 'Mask not used'}</span>}
           {night && night.asleep > 0 && night.mask > 0 && <span className="factchip"><b>{Math.round((night.covered / night.asleep) * 100)}%</b> of sleep covered</span>}
           {night && ahi(night) != null && <span className="factchip"><b>{fmtNum(ahi(night), 1)}</b> events an hour</span>}
+          {atLimit > 0 && <span className="factchip"><b>{dur(atLimit)}</b> at the machine's pressure limit</span>}
           {ok && data.quiet?.last && data.quiet?.first && <span className="factchip" title={data.quiet.note ?? undefined}>Online until <b>{data.quiet.last.slice(11, 16)}</b>, back at <b>{data.quiet.first.slice(11, 16)}</b></span>}
           <button className="chipbtn" disabled={i <= 0} onClick={() => onPick(all[i - 1].d)} aria-label="Previous night">←</button>
           <button className="chipbtn" disabled={i < 0 || i >= all.length - 1} onClick={() => onPick(all[i + 1].d)} aria-label="Next night">→</button>
@@ -301,18 +304,19 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
             {online.length > 0 && <g><text x={L - 8} y={top.online + 7} dy="0.32em" textAnchor="end">Online</text>
               {online.map((o, j) => <rect key={j} x={x(o[0]) - 1} width={2} y={top.online + 2} height={10} fill="var(--c-body)" opacity={o[1] ? 1 : 0.35} />)}</g>}
             {panels.map((p, k) => {
-              const vs = p.pts.map(q => q[1]), lo = Math.min(...vs), hi = Math.max(...vs), y = scaleLinear().domain(lo === hi ? [lo - 1, hi + 1] : [lo, hi]).range([p0 + k * (PH + GAP) + PH, p0 + k * (PH + GAP) + 4]);
+              const vs = p.pts.map(q => q[1]), lo = Math.min(...vs), hi = Math.max(...vs, p.limit ?? -Infinity), y = scaleLinear().domain(lo === hi ? [lo - 1, hi + 1] : [lo, hi]).range([p0 + k * (PH + GAP) + PH, p0 + k * (PH + GAP) + 4]);
               const gaps: [number, number][][] = []; let cur: [number, number][] = [];
               for (const q of p.pts) { if (cur.length && q[0] - cur[cur.length - 1][0] > 6) { gaps.push(cur); cur = []; } cur.push(q); } if (cur.length) gaps.push(cur);
               const hit = at ? near(p.pts, at.m, p.dots ? 20 : 3) : null;
               return (
                 <g key={p.label}>
-                  <text x={0} y={p0 + k * (PH + GAP) + 10} style={{ fill: 'var(--ink-2)', fontSize: 12 }}>{p.label}</text>
+                  <text x={0} y={p0 + k * (PH + GAP) + 10} style={{ fill: 'var(--ink-2)', fontSize: 12 }}>{p.short ?? p.label}</text>
                   <text x={0} y={p0 + k * (PH + GAP) + 25}>{p.unit}</text>
                   <text x={L - 8} y={y(hi)} dy="0.32em" textAnchor="end">{fmtNum(hi, hi < 20 ? 1 : 0)}</text><text x={L - 8} y={y(lo)} dy="0.32em" textAnchor="end">{fmtNum(lo, lo < 20 ? 1 : 0)}</text>
                   <line className="gridline" x1={L} x2={L + pw} y1={y(lo)} y2={y(lo)} />
                   {p.dots ? p.pts.map((q, j) => <circle key={j} cx={x(q[0])} cy={y(q[1])} r={3} fill={p.color} stroke="var(--surface)" strokeWidth={1} />)
                     : gaps.map((g, j) => <path key={j} d={d3line<[number, number]>().x(q => x(q[0])).y(q => y(q[1]))(g) ?? ''} fill="none" stroke={p.color} strokeWidth={1.5} strokeLinejoin="round" />)}
+                  {p.limit != null && <g><line x1={L} x2={L + pw} y1={y(p.limit)} y2={y(p.limit)} stroke="var(--ink-3)" strokeWidth={1} strokeDasharray="4 3" /><text x={L + pw} y={y(p.limit) - 4} textAnchor="end">The machine's limit</text></g>}
                   {hit && <circle cx={x(hit[0])} cy={y(hit[1])} r={4} fill={p.color} stroke="var(--surface)" strokeWidth={2} />}
                 </g>
               );

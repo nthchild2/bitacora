@@ -89,6 +89,9 @@ export function appleInfo(type: string, unit: string): Required<AppleInfo> {
 export const CPAP_STR: Record<string, { label: string; unit: string; decimals: number; scale?: number }> = {
   'Leak.50': { label: 'Mask leak, median', unit: 'L/min', decimals: 1, scale: 60 },
   'Leak.95': { label: 'Mask leak, 95th percentile', unit: 'L/min', decimals: 1, scale: 60 },
+  'TgtIPAP.50': { label: 'Pressure delivered, median', unit: 'cmH₂O', decimals: 1 },
+  'TgtIPAP.95': { label: 'Pressure delivered, 95th percentile', unit: 'cmH₂O', decimals: 1 },
+  'TgtIPAP.Max': { label: 'Pressure delivered, highest', unit: 'cmH₂O', decimals: 1 },
   'MaskPress.50': { label: 'Mask pressure, median', unit: 'cmH₂O', decimals: 1 },
   'MaskPress.95': { label: 'Mask pressure, 95th percentile', unit: 'cmH₂O', decimals: 1 },
   'RespRate.50': { label: 'Breathing rate on the mask', unit: 'breaths/min', decimals: 1 },
