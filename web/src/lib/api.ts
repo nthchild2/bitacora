@@ -20,6 +20,13 @@ export interface LabsData {
   panels?: ({ name: string; kind: 'markers'; columns: string[]; rows: Record<string, string | number | null>[] }
     | { name: string; kind: 'words'; rows: { test: string; dates: string | null; result: string | null; state: string | null }[] })[];
 }
+/** What the intake helper read from a lab-report PDF, before anything is written. */
+export interface LabReview {
+  id: string; name: string; pages: number; date: string; known: boolean;
+  read: { key: string; test: string; value: number; raw: string; unit: string | null; lo: number | null; hi: number | null; line: string }[];
+  unmatched: string[];
+}
+export interface LabAdded extends LabReview { added: number }
 export interface Doc {
   missing?: boolean; file: string; requested: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null;
   facts: { date: string | null; type: string; text: string; fields: string; raw: string; verified: number }[];

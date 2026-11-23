@@ -187,7 +187,7 @@ Checked three ways:
 
 This found one more fault that only a new person would hit: the CPAP stage stopped for a card with no older copies beside it. Fixed.
 
-**6.1, the app side (not started).** The app cannot take a file yet. Its server only reads (GET only, vault opened read-only), so accepting an upload means a new kind of request that writes files and runs the pipeline. Until then, a person runs `intake.py` and opens the vault with `VAULT_DB`.
+**6.1, the app side (lab reports done, 23 November 2026).** Lab reports can be added from the Labs screen. A local intake helper, a separate server from the read-only API, takes the PDF, shows what was read, and on confirmation runs the pipeline's `add_lab_report.py`. The API reopens the vault by itself afterwards. Exports still go through `intake.py` by hand.
 
 ### 7. Computed attention
 Replace the hand-written follow-ups with ones worked out from the data. Insights already computes three candidates: a measure that changed against the 90 days before, a latest result outside its range, and a test not repeated in over a year. Two more come from documents: a test that was ordered with no result after it, and a recommendation with nothing following it.
