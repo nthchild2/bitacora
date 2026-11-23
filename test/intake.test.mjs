@@ -39,8 +39,9 @@ before(async () => {
     { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
   const [p, ip] = [await freePort(), await freePort()];
   api = `http://127.0.0.1:${p}`; intake = `http://127.0.0.1:${ip}`;
+  // the add writes to the record folder: never let a real one (VAULT_RECORD) through; the pipeline then uses the test person's own
   proc = spawn(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'), stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, VAULT_DB: dbPath, VAULT_PIPELINE: join(dirname(dirname(dbPath)), 'code'), PORT: String(p), INTAKE_PORT: String(ip), BITACORA_CACHE: join(tmp, 'cache') } });
+    env: { ...process.env, VAULT_RECORD: '', VAULT_DB: dbPath, VAULT_PIPELINE: join(dirname(dirname(dbPath)), 'code'), PORT: String(p), INTAKE_PORT: String(ip), BITACORA_CACHE: join(tmp, 'cache') } });
   proc.log = '';
   proc.stdout.on('data', d => { proc.log += d; }); proc.stderr.on('data', d => { proc.log += d; });
   procs.push(proc);
