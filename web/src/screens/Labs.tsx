@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ago, Badge, fmtDate, fmtMonth, fmtNum, fmtShort, href, PageHead, RangeBar, Segmented, useApi } from 'vault-kit/ui';
 import type { LabsData, Overview } from '../lib/api';
 import { openDoc, DocLink } from '../components/DocPanel';
+import { AddLabReport } from '../components/AddLabReport';
 import { MarkerPanel, WordPanel } from './LabPanels';
 
 const ORDER = ['Metabolic', 'Lipids', 'Liver', 'Kidney', 'Blood count', 'Hormones', 'Minerals', 'Pancreas', 'Immune', 'Clotting'];
@@ -43,7 +44,7 @@ export function Labs({ overview }: { overview: Overview }) {
     return { dates, by, groups, history, draws };
   }, [data]);
   if (!data || !model) return <><PageHead title="Labs" /><p className="muted">Loading…</p></>;
-  if (!model.dates.length) return <div className="page"><PageHead title="Labs" /><section className="surface empty">No lab results in this record.</section></div>;
+  if (!model.dates.length) return <div className="page"><PageHead title="Labs"><AddLabReport /></PageHead><section className="surface empty">No lab results in this record.</section></div>;
 
   const qq = nf(q.trim());
   const latestOf = (x: Test) => { const h = model.history.get(x.id); return h?.[h.length - 1]; };
@@ -56,7 +57,7 @@ export function Labs({ overview }: { overview: Overview }) {
 
   return (
     <div className="page">
-      <PageHead title="Labs" sub={`${data.tests.length} tests · ${model.dates.length} draws · ${fmtDate(model.dates[0])} – ${fmtDate(model.dates[model.dates.length - 1])}`} />
+      <PageHead title="Labs" sub={`${data.tests.length} tests · ${model.dates.length} draws · ${fmtDate(model.dates[0])} – ${fmtDate(model.dates[model.dates.length - 1])}`}><AddLabReport /></PageHead>
 
       <div className="cols-hero">
         <section className="surface hero" style={{ ['--c-page' as string]: 'var(--c-lab)' }}>

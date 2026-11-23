@@ -109,9 +109,9 @@ for (const v of vaults) {
   test(`every request and every screen: ${v.name}`, async t => {
     const dbPath = v.path ?? execFileSync('python3', ['-I', join(PIPELINE, 'testvault', 'make.py'), join(tmp, v.name.replace(/\W+/g, '-')), ...v.build],
       { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
-    const port = await freePort(), webPort = await freePort();
+    const port = await freePort(), webPort = await freePort(), intakePort = await freePort();
     const base = `http://127.0.0.1:${port}`;
-    const env = { ...process.env, VAULT_DB: dbPath, PORT: String(port), ...(v.ownCache ? {} : { BITACORA_CACHE: join(tmp, 'cache') }) };
+    const env = { ...process.env, VAULT_DB: dbPath, PORT: String(port), INTAKE_PORT: String(intakePort), ...(v.ownCache ? {} : { BITACORA_CACHE: join(tmp, 'cache') }) };
     const server = start(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'), env });
     await waitFor(`${base}/api/overview`, server);
 
@@ -127,7 +127,7 @@ for (const v of vaults) {
     await t.test('every screen opens', { skip: !existsSync(CHROME) && 'Chrome not found; set CHROME to its path' }, async () => {
       assert.ok(webDist);
       const web = start('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
-        { cwd: join(ROOT, 'web'), env: { ...process.env, BITACORA_API: base } });
+        { cwd: join(ROOT, 'web'), env: { ...process.env, BITACORA_API: base, BITACORA_INTAKE: `http://127.0.0.1:${intakePort}` } });   // never the running app's helper
       await waitFor(`http://127.0.0.1:${webPort}/`, web);
       const failed = [];
       const queue = [...SCREENS];

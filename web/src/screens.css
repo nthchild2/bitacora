@@ -753,3 +753,21 @@ a.im-study { color: inherit; text-decoration: none; }
 .in-long { align-items: flex-start; } .in-long > :first-child { flex: none; width: 150px; } .in-long > :last-child { font-size: 13.5px; line-height: 1.45; }
 @media (max-width: 640px) { .in-long { flex-direction: column; gap: 4px; } .in-long > :first-child { width: auto; } }
 .hc.hc4 td:nth-child(1) { min-width: 110px; } .hc.hc4 td:nth-child(2), .hc.hc4 td:nth-child(3), .hc.hc4 td:nth-child(4) { min-width: 150px; }
+
+/* Add a lab report (Labs) */
+.addlab { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 20px; color: var(--text); margin: auto; }
+.addlab::backdrop { background: rgba(0, 0, 0, 0.35); }
+.addlab h2 { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; }
+.addlab-warn { color: var(--ink); font-weight: 600; }
+.addlab-date { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: 13px; color: var(--text-2); }
+.addlab-date input { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--fill); background: var(--surface); color: var(--text); }
+.addlab-list { max-height: 40vh; overflow: auto; display: grid; gap: 2px; font-size: 13px; margin-bottom: 12px; }
+.addlab-list > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 4px 8px; border-radius: 6px; background: var(--fill); }
+.addlab-list span { color: var(--text-2); }
+.addlab-list small { flex-basis: 100%; font-size: 11px; color: var(--text-3); overflow-wrap: anywhere; }
+.addlab-list b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.addlab-list b span { font-weight: 400; }
+.addlab-list em { flex-basis: 100%; font-style: normal; font-size: 11px; color: var(--ink); }
+.addlab details { margin-bottom: 12px; }
+.addlab-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.addlab-actions .chipbtn:disabled { opacity: 0.35; cursor: default; }

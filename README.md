@@ -45,6 +45,10 @@ echo 'VAULT_PIPELINE=/path/to/vault-pipeline' >> .env
 
 `npm run test:own` also opens every screen on the vault named by `VAULT_DB`, using its usual cache. The tests write nothing outside a temporary folder except `web/dist`. Chrome is looked for in `/Applications`; set `CHROME` to its path elsewhere, or the screen checks are skipped.
 
+## Add a lab report
+
+On Labs, "Add a lab report" takes a PDF, shows the values it read (each as the vault would store it, with the line it came from), the lines it skipped or did not read, and adds them to the vault once you confirm the sample date. A value another report of the same date already gave is shown as not added, and a report already in the vault, under any name, is not added again. It only takes PDFs that have text, not scans, and results in words, such as urinalysis or serology, are not read yet. A second local server, the intake helper, does the work by running the pipeline's `add_lab_report.py`. It needs `VAULT_PIPELINE` in `.env` (see Tests), listens on 127.0.0.1:4318 (`INTAKE_PORT` changes it), and starts with `npm run dev`. The read-only API on 4317 is unchanged; it reopens the vault by itself a few seconds after the file changes.
+
 ## Screens
 
 | Screen | What it shows |
