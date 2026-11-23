@@ -22,13 +22,18 @@ function send(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-// the chosen file's name reduced to a harmless basename: the kept file is named after it
+// the chosen file's name reduced to a harmless basename, since the kept file is named after it: letters of any language, digits, spaces
+// and . _ - ( ) stay (so "Química (1).pdf" is kept as the pipeline's own command would keep it), anything else becomes _, and the name
+// before .pdf is cut to 150 bytes
 function safeName(raw: string | undefined): string {
   let n = raw ?? '';
   try { n = decodeURIComponent(n); } catch { /* keep it as sent */ }
-  n = (n.split(/[\\/]/).pop() ?? '').replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').trim();
-  if (!n || n === '.pdf') return 'report.pdf';
-  return /\.pdf$/i.test(n) ? n : `${n}.pdf`;
+  n = (n.split(/[\\/]/).pop() ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N}._ ()-]/gu, '_').replace(/^\.+/, '').trim();
+  const [, stem, ext] = /^(.*?)(\.pdf)?$/i.exec(n) ?? ['', '', undefined];
+  let base = '';
+  for (const ch of stem) { if (Buffer.byteLength(base + ch) > 150) break; base += ch; }
+  base = base.trim();
+  return base ? `${base}${ext ?? '.pdf'}` : 'report.pdf';
 }
 
 // reads the body, counting bytes; past the limit it keeps draining (so the client can read the answer) but keeps nothing
@@ -54,8 +59,10 @@ async function sweep() {
 
 function run(o: { pipeline: string; vaultDir: string }, file: string, args: string[]): Promise<Result> {
   return new Promise(ok => {
+    // the pipeline finds the person's record through VAULT_HOME; a VAULT_RECORD left in this server's environment would send the add
+    // into another person's record and originals, so it is cleared
     execFile('python3', ['-I', join(o.pipeline, 'loaders', 'add_lab_report.py'), file, '--json', ...args],
-      { env: { ...process.env, VAULT_HOME: o.vaultDir }, timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 },
+      { env: { ...process.env, VAULT_HOME: o.vaultDir, VAULT_RECORD: '' }, timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 },
       (err, stdout, stderr) => {
         let json: Record<string, unknown> | null = null;
         try { const j = JSON.parse(stdout); if (j && typeof j === 'object') json = j; } catch { /* a crash leaves stdout empty */ }

@@ -4,11 +4,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, writeFileSync, cpSync, readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { createServer } from 'node:net';
+import { createHash } from 'node:crypto';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const PIPELINE = process.env.VAULT_PIPELINE;
@@ -30,18 +31,23 @@ function pdf(name, lines) {
   return out;
 }
 
-let proc, api, intake;
+let proc, api, intake, dbPath;
 let reportPdf, emptyPdf;
+// a record folder the server's own environment names (VAULT_RECORD): the helper must never let the pipeline write there
+let decoy, decoyBefore;
+const snapshot = dir => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile())
+  .map(e => { const p = join(e.parentPath, e.name); return [p, createHash('sha256').update(readFileSync(p)).digest('hex')]; }));
 
 before(async () => {
   if (skip) return;
-  const dbPath = execFileSync('python3', ['-I', join(PIPELINE, 'testvault', 'make.py'), join(tmp, 'person')],
+  dbPath = execFileSync('python3', ['-I', join(PIPELINE, 'testvault', 'make.py'), join(tmp, 'person')],
     { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
   const [p, ip] = [await freePort(), await freePort()];
   api = `http://127.0.0.1:${p}`; intake = `http://127.0.0.1:${ip}`;
-  // the add writes to the record folder: never let a real one (VAULT_RECORD) through; the pipeline then uses the test person's own
+  decoy = join(tmp, 'decoy-record'); cpSync(join(dirname(dbPath), 'record'), decoy, { recursive: true }); decoyBefore = snapshot(decoy);
+  // the server is started where VAULT_RECORD names another record (the decoy); the add must still go to the test person's own
   proc = spawn(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'), stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, VAULT_RECORD: '', VAULT_DB: dbPath, VAULT_PIPELINE: join(dirname(dirname(dbPath)), 'code'), PORT: String(p), INTAKE_PORT: String(ip), BITACORA_CACHE: join(tmp, 'cache') } });
+    env: { ...process.env, VAULT_RECORD: decoy, VAULT_DB: dbPath, VAULT_PIPELINE: join(dirname(dirname(dbPath)), 'code'), PORT: String(p), INTAKE_PORT: String(ip), BITACORA_CACHE: join(tmp, 'cache') } });
   proc.log = '';
   proc.stdout.on('data', d => { proc.log += d; }); proc.stderr.on('data', d => { proc.log += d; });
   procs.push(proc);
@@ -92,7 +98,10 @@ test('add puts the report in the vault, once', { skip }, async () => {
   const j = await (await review(body)).json();
   const r = await add({ id: j.id, date: j.date });
   assert.equal(r.status, 200, await r.clone().text());
-  assert.equal((await r.json()).added, 4);
+  const done = await r.json();
+  assert.equal(done.added, 4);
+  assert.deepEqual(done.not_added, []);
+  assert.deepEqual(snapshot(decoy), decoyBefore, 'the add wrote to the record VAULT_RECORD names');
   // the API reopens the vault once the file has been still for a few seconds
   const end = Date.now() + 60_000;
   let hit = null;
@@ -107,4 +116,32 @@ test('add puts the report in the vault, once', { skip }, async () => {
   const dup = await add({ id: again.id, date: again.date });
   assert.equal(dup.status, 422);
   assert.ok((await dup.json()).error);
+  // the same file under a name with accents and parentheses, as a browser sends it: known, as the report it repeats
+  const renamed = await review(body, { name: encodeURIComponent('Química (1).pdf') });
+  assert.equal(renamed.status, 200, await renamed.clone().text());
+  const rj = await renamed.json();
+  assert.deepEqual([rj.name, rj.known, rj.same_as], ['Química (1).pdf', true, 'report.pdf']);
+  assert.equal((await add({ id: rj.id, date: rj.date })).status, 422);
+  assert.deepEqual(snapshot(decoy), decoyBefore);
+});
+
+test('no helper for a vault the pipeline does not rebuild', { skip }, async () => {
+  // the pipeline always rebuilds <folder>/health.sqlite: for a vault under another name the helper stays off and the log says why
+  const other = join(tmp, 'other', 'mine.sqlite');
+  cpSync(dbPath, other);
+  if (existsSync(dbPath + '-wal')) cpSync(dbPath + '-wal', other + '-wal');
+  const [p, ip] = [await freePort(), await freePort()];
+  const q = spawn(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'), stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, VAULT_RECORD: decoy, VAULT_DB: other, VAULT_PIPELINE: join(dirname(dirname(dbPath)), 'code'), PORT: String(p), INTAKE_PORT: String(ip), BITACORA_CACHE: join(tmp, 'cache-other') } });
+  q.log = ''; q.stdout.on('data', d => { q.log += d; }); q.stderr.on('data', d => { q.log += d; });
+  procs.push(q);
+  const end = Date.now() + 60_000;
+  for (;;) {
+    try { await fetch(`http://127.0.0.1:${p}/api/labs`); break; } catch { /* not up yet */ }
+    if (q.exitCode !== null || Date.now() > end) throw new Error(`the server did not start\n${q.log}`);
+    await sleep(250);
+  }
+  await sleep(500);
+  await assert.rejects(fetch(`http://127.0.0.1:${ip}/intake/lab-report/review`, { method: 'POST', headers: { Origin: ORIGIN } }));
+  assert.match(q.log, /Lab report intake is off: the pipeline rebuilds health\.sqlite/);
 });
