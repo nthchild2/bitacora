@@ -12,6 +12,9 @@ type Step =
   | { s: 'error'; msg: string; needsDate: boolean };
 
 const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** The range the vault would store, as numbers: a misread decimal comma shows up here, not in the report's own line. */
+const range = (lo: number | null, hi: number | null) => lo !== null && hi !== null ? `${lo}–${hi}` : hi !== null ? `≤ ${hi}` : lo !== null ? `≥ ${lo}` : '';
 
 const GONE = 'Could not reach the intake helper (npm run dev).';
 /** A message for a failed answer; the helper's own {error} always wins over these. */
@@ -67,6 +70,7 @@ export function AddLabReport() {
     if (!ok) return setStep({ s: 'error', msg: body.error, needsDate: false });
     const added = body as LabAdded;
     setStep({ s: 'done', r: added, late: false });
+    if (added.added === 0) return; // nothing new for the page to wait for
     // The page caches /api/labs for its life, so look at it directly until the new file shows, then reload.
     for (let i = 0; i < 45; i++) {
       await new Promise(res => setTimeout(res, 2000));
@@ -93,28 +97,48 @@ export function AddLabReport() {
 
           {(step.s === 'review' || step.s === 'adding') && (() => {
             const r = step.r, busy = step.s === 'adding';
+            // what won't be added was worked out for the date reviewed; with another date the add works it out again and says so when done
+            const why = new Map(date === r.date ? (r.not_added ?? []).map(x => [x.key, x.reason]) : []);
+            const fresh = r.read.filter(x => !why.has(x.key)).length; // what the add would put in the vault
+            const skipped = r.skipped ?? [];
             return <>
               <h2>{r.name}</h2>
-              <p className="muted small">{r.pages} page{r.pages === 1 ? '' : 's'} · {r.read.length} result{r.read.length === 1 ? '' : 's'} read</p>
-              {r.known && <p className="addlab-warn">Already in your vault.</p>}
+              <p className="muted small">{count(r.pages, 'page')} · {count(r.read.length, 'result')} read{why.size > 0 && ` · ${fresh} new`}</p>
+              {r.known ? <p className="addlab-warn">Already in your vault{r.same_as && r.same_as !== r.name ? `, as ${r.same_as}` : ''}.</p>
+                : fresh === 0 && <p className="addlab-warn">{r.read.length ? 'Nothing to add: the vault already has every value read here.' : 'No values were read from this report.'}</p>}
               <label className="addlab-date">Sample date <input type="date" value={date} disabled={busy} onChange={e => setDate(e.target.value)} /></label>
               <div className="addlab-list">
-                {r.read.map(x => <div key={x.key + x.line}><span>{x.test}</span><b>{x.raw}{x.unit ? ` ${x.unit}` : ''}</b><small>{x.line}</small></div>)}
+                {r.read.map(x => <div key={x.key + x.line}>
+                  <span>{x.test}</span>
+                  <b>{x.value}{x.unit ? ` ${x.unit}` : ''}{range(x.lo, x.hi) && <span> · {range(x.lo, x.hi)}</span>}</b>
+                  <small>{x.line}</small>
+                  {x.loose && <em>Words stand between the name and the value: check that this line is {x.test}.</em>}
+                  {why.has(x.key) && <em>Not added: {why.get(x.key)}.</em>}
+                </div>)}
               </div>
-              {r.unmatched.length > 0 && <details><summary className="muted small">{r.unmatched.length} line{r.unmatched.length === 1 ? '' : 's'} not read</summary>
+              <p className="muted small">Results in words, such as urinalysis or serology, are not read yet.</p>
+              {skipped.length > 0 && <details><summary className="muted small">{count(skipped.length, 'line')} skipped</summary>
+                <ul className="muted small">{skipped.map((x, i) => <li key={i}>{x.line} ({x.test}: {x.reason})</li>)}</ul></details>}
+              {r.unmatched.length > 0 && <details><summary className="muted small">{count(r.unmatched.length, 'line')} not read</summary>
                 <ul className="muted small">{r.unmatched.map((l, i) => <li key={i}>{l}</li>)}</ul></details>}
               {busy ? <p className="muted">Adding… this takes about a minute</p> : <div className="addlab-actions">
-                <button className="chipbtn" disabled={r.known || !isDate(date)} onClick={() => add(r)}>Add to vault</button>
-                <button className="chipbtn ghost" onClick={close}>Cancel</button>
+                {!r.known && fresh > 0 && <button className="chipbtn" disabled={!isDate(date)} onClick={() => add(r)}>Add to vault</button>}
+                <button className="chipbtn ghost" onClick={close}>{r.known || fresh === 0 ? 'Close' : 'Cancel'}</button>
               </div>}
             </>;
           })()}
 
-          {step.s === 'done' && <>
-            <p><b>Added {step.r.added} results</b> from {step.r.name}.</p>
-            <p className="muted small">{step.late ? 'They are in the vault, but this page has not seen them yet. Reload it.' : 'Updating this page…'}</p>
-            {step.late && <div className="addlab-actions"><button className="chipbtn" onClick={() => location.reload()}>Reload</button></div>}
-          </>}
+          {step.s === 'done' && (() => {
+            const r = step.r, missed = r.not_added ?? [];
+            return <>
+              <p>{r.added === 0 ? <b>Nothing was added</b> : <b>Added {r.added < r.read.length ? `${r.added} of ${r.read.length} results` : count(r.added, 'result')}</b>} from {r.name}.</p>
+              {missed.length > 0 && <ul className="muted small">{missed.map(x => <li key={x.key}>{x.test}: not added, {x.reason}.</li>)}</ul>}
+              {r.added === 0 ? <div className="addlab-actions"><button className="chipbtn ghost" onClick={close}>Close</button></div> : <>
+                <p className="muted small">{step.late ? 'They are in the vault, but this page has not seen them yet. Reload it.' : 'Updating this page…'}</p>
+                {step.late && <div className="addlab-actions"><button className="chipbtn" onClick={() => location.reload()}>Reload</button></div>}
+              </>}
+            </>;
+          })()}
 
           {step.s === 'error' && <>
             <p className="addlab-warn">{step.msg}</p>

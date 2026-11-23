@@ -47,7 +47,7 @@ echo 'VAULT_PIPELINE=/path/to/vault-pipeline' >> .env
 
 ## Add a lab report
 
-On Labs, "Add a lab report" takes a PDF, shows the values it read and the lines it did not, and adds them to the vault once you confirm the sample date. It only takes PDFs that have text, not scans. A second local server, the intake helper, does the work by running the pipeline's `add_lab_report.py`. It needs `VAULT_PIPELINE` in `.env` (see Tests), listens on 127.0.0.1:4318 (`INTAKE_PORT` changes it), and starts with `npm run dev`. The read-only API on 4317 is unchanged; it reopens the vault by itself a few seconds after the file changes.
+On Labs, "Add a lab report" takes a PDF, shows the values it read (each as the vault would store it, with the line it came from), the lines it skipped or did not read, and adds them to the vault once you confirm the sample date. A value another report of the same date already gave is shown as not added, and a report already in the vault, under any name, is not added again. It only takes PDFs that have text, not scans, and results in words, such as urinalysis or serology, are not read yet. A second local server, the intake helper, does the work by running the pipeline's `add_lab_report.py`. It needs `VAULT_PIPELINE` in `.env` (see Tests), listens on 127.0.0.1:4318 (`INTAKE_PORT` changes it), and starts with `npm run dev`. The read-only API on 4317 is unchanged; it reopens the vault by itself a few seconds after the file changes.
 
 ## Screens
 
