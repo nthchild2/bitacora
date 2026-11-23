@@ -111,7 +111,7 @@ for (const v of vaults) {
       { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
     const port = await freePort(), webPort = await freePort();
     const base = `http://127.0.0.1:${port}`;
-    const env = { ...process.env, VAULT_DB: dbPath, PORT: String(port), ...(v.ownCache ? {} : { BITACORA_CACHE: join(tmp, 'cache') }) };
+    const env = { ...process.env, VAULT_DB: dbPath, PORT: String(port), INTAKE_PORT: String(await freePort()), ...(v.ownCache ? {} : { BITACORA_CACHE: join(tmp, 'cache') }) };
     const server = start(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'), env });
     await waitFor(`${base}/api/overview`, server);
 

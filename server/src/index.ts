@@ -1,10 +1,11 @@
 // Bitácora's local API server. The server itself is vault-kit's: it binds to 127.0.0.1 only, answers GET only and opens the vault read-only.
 // It asks nothing of the outside world, with one exception a person has to switch on: street-map images (see tiles.ts).
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { openVault, serve } from 'vault-kit/server';
 import { buildCache, cacheIsCurrent } from './derive.ts';
 import { routes } from './api.ts';
+import { startIntake } from './intake.ts';
 
 const dbPath = process.env.VAULT_DB;
 if (!dbPath) {
@@ -24,3 +25,6 @@ serve({
     types: { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' },
   }],
 });
+
+// adding a lab report is a separate helper (the API above stays read-only); it needs the vault pipeline's folder
+if (process.env.VAULT_PIPELINE) startIntake({ pipeline: resolve(process.env.VAULT_PIPELINE), vaultDir: dirname(resolve(dbPath)), port: Number(process.env.INTAKE_PORT ?? 4318) });
