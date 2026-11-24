@@ -19,7 +19,7 @@ export function AttentionNote({ note, open, onToggle }: { note: Note; open: bool
   const pr = note.level === 'priority', calc = note.kind === 'calculated';
   const detail = calc ? (note.lines[0] ? lineText(note.lines[0]) : '') : note.found;
   return (
-    <div>
+    <div className="attn-note">
       <button className="rowlink" aria-expanded={open} onClick={onToggle}>
         <Badge large icon={pr ? 'alert' : 'bulb'} color={pr ? 'var(--bad)' : 'var(--brand)'} />
         <div>
