@@ -189,7 +189,11 @@ This found one more fault that only a new person would hit: the CPAP stage stopp
 
 **6.1, the app side (lab reports done, 23 November 2026).** Lab reports can be added from the Labs screen. A local intake helper, a separate server from the read-only API, takes the PDF, shows what was read, and on confirmation runs the pipeline's `add_lab_report.py`. The API reopens the vault by itself afterwards. Exports still go through `intake.py` by hand.
 
-### 7. Computed attention
+### 7. Computed attention (done, 24 November 2026)
+Done: the notes are now worked out from the lab results by fixed rules and shown on Home and Visit prep beside the hand-written ones. A test is flagged when its latest result is out of range, first when its last two results were and it is at least 25% past the limit; a test back in range shows for 90 days; a test out of range and not repeated for over a year is marked as not rechecked. Indexes worked out from other tests are ranked after the tests themselves. Each note opens to the lines behind it and the rule in plain words. Left for later: a test ordered with no result, a recommendation with nothing after it, and the model-written explanation.
+
+The original plan:
+
 Replace the hand-written follow-ups with ones worked out from the data. Insights already computes three candidates: a measure that changed against the 90 days before, a latest result outside its range, and a test not repeated in over a year. Two more come from documents: a test that was ordered with no result after it, and a recommendation with nothing following it.
 
 A model can write the explanation for each, marked Generated, and the person confirms it. The finding itself should come from a rule that can be shown.

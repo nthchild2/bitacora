@@ -6,11 +6,19 @@ export type Metric = Measure;
 export interface Treatment { name: string; group: string; kind: 'span' | 'point' | 'undated'; start: string | null; end: string | null; start_approx: number; end_approx: number; basis: string | null; note: string | null }
 export interface LifeEvent { date: string; category: string; title: string; text: string | null; file: string | null; reported: number }
 export interface Spans { treatments: Treatment[]; events: LifeEvent[]; conditions: { name: string; since: string; status: string; reported: number }[] }
-export interface Followup { level: string; title: string; found: string; gap: string; ask: string; date: string; file: string | null; reported: number }
+export type Level = 'priority' | 'follow' | 'track';
+/** One test inside a calculated note. `out` is out of range now; `back` is in range after being out. */
+export interface NoteLine {
+  id: string; label: string; unit: string; decimals: number; kind: 'out' | 'back'; level: Level; date: string; value: number;
+  dir: 'high' | 'low' | null; limit: number | null; streak: number; distance: number | null; months: number | null; outs: number; index: boolean;
+}
+export interface CalcNote { kind: 'calculated'; level: Level; group: string; title: string; date: string; lines: NoteLine[] }
+export interface HandNote { kind: 'hand'; level: Level; title: string; found: string | null; gap: string | null; ask: string | null; date: string | null; file: string | null; reported: number; newer_since: string | null }
+export type AttentionNote = CalcNote | HandNote;
 export interface Overview {
   today: string; built: string;
   name: string | null;
-  followups: Followup[];
+  followups: AttentionNote[];
   coverage: { source: string; first: string; last: string; measures: number; points: number }[];
 }
 export interface LabsData {

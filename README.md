@@ -53,7 +53,7 @@ On Labs, "Add a lab report" takes a PDF, shows the values it read (each as the v
 
 | Screen | What it shows |
 |---|---|
-| Home | The latest night on record from the watch or the machine, with its sleep stages, mask time and breathing events (a part with nothing recorded that night shows empty), the pinned measures for a week, month or year, what needs attention, the latest labs outside their range, and what is being taken now |
+| Home | The latest night on record from the watch or the machine, with its sleep stages, mask time and breathing events (a part with nothing recorded that night shows empty), the pinned measures for a week, month or year, what needs attention (worked out from the lab results by fixed rules and shown with the lines behind it, beside the hand-written notes), the latest labs outside their range, and what is being taken now |
 | Trends | Any measures on separate lanes over one time axis, with treatment and event rows above them. A shared hover readout, drag to zoom, daily readings with an optional running average, saved views, and a table view |
 | Timeline | The whole record as a strip to move along, every entry beside what surrounded it, documented and reported apart |
 | Replay | The record played forward visit by visit: lab results, body measures and devices, and results outside their range |
@@ -70,7 +70,7 @@ On Labs, "Add a lab report" takes a PDF, shows the values it read (each as the v
 | Documents | Documents with their facts and full text, studies, appointments, insurance, the person’s notes and open questions, and every source of the record |
 | Profile | Conditions, background, surgeries, devices, care team and contacts, each marked with how it is known |
 | All data | Every table and view in the vault, any page of any one, and which tables no screen shows yet |
-| Visit prep | One page with what matters for an appointment, ready to print |
+| Visit prep | One page with what matters for an appointment, ready to print, with the same calculated and hand-written notes to raise |
 
 ## Design rules
 

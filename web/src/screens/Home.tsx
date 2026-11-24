@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Badge, fmtDate, fmtNum, fmtShort, go, href, PageHead, RangeBar, Segmented, t, useApi, type Route } from 'vault-kit/ui';
-import type { Followup, Overview } from '../lib/api';
-import { openDoc } from '../components/DocPanel';
+import type { AttentionNote as Note, Overview } from '../lib/api';
+import { AttentionNote } from '../components/AttentionNote';
 import { groupColor } from '../lib/groups';
 import { StatTiles } from '../components/StatTile';
 
@@ -127,7 +127,7 @@ function SleepHero({ night, machine }: { night: Night; machine: boolean }) {
   );
 }
 
-function Attention({ items }: { items: Followup[] }) {
+function Attention({ items }: { items: Note[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const sorted = [...items].sort((a, b) => Number(b.level === 'priority') - Number(a.level === 'priority'));
   const first = items.filter(f => f.level === 'priority').length;
@@ -135,25 +135,7 @@ function Attention({ items }: { items: Followup[] }) {
     <section className="surface">
       <header><h2>Needs attention</h2><a href={href('/visit')}>{first ? `${first} first · ` : ''}{items.length} in all</a></header>
       <div className="stack">
-        {sorted.slice(0, 3).map((f, i) => {
-          const pr = f.level === 'priority', on = open === i;
-          return (
-            <div key={f.title}>
-              <button className="rowlink" aria-expanded={on} onClick={() => setOpen(on ? null : i)}>
-                <Badge large icon={pr ? 'alert' : 'bulb'} color={pr ? 'var(--bad)' : 'var(--brand)'} />
-                <div>{pr && <span className="tagline" style={{ ['--c' as string]: 'var(--bad-text)', marginBottom: 5 }}>First</span>}<b>{f.title}</b><p>{f.found}</p></div>
-                <em aria-hidden>{on ? '⌄' : '›'}</em>
-              </button>
-              {on && (
-                <div className="rowmore">
-                  {f.gap && <div>{f.gap}</div>}
-                  {f.ask && <div className="ask">{f.ask}</div>}
-                  <div className="small muted">{f.date}{f.file && /\.pdf$/i.test(f.file) && <> · <a href="#" onClick={e => { e.preventDefault(); openDoc(f.file!); }}>Source</a></>}</div>
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {sorted.slice(0, 3).map((f, i) => <AttentionNote key={i} note={f} open={open === i} onToggle={() => setOpen(open === i ? null : i)} />)}
         {!items.length && <p className="muted small">Nothing flagged.</p>}
       </div>
     </section>
