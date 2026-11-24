@@ -193,3 +193,25 @@ test('a vault built before the notes were computed still answers', async () => {
     for (const path of ['/api/overview', '/api/visit']) assert.equal((await get(base, path)).status, 200, path);
   } finally { server.kill('SIGTERM'); }
 });
+
+test('newer results since a note was written are flagged, strictly after its date', async () => {
+  const dir = join(tmp, 'newer-vault');
+  const built = execFileSync('python3', ['-I', join(PIPELINE, 'testvault', 'make.py'), join(tmp, 'newer-vault-base')],
+    { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
+  mkdirSync(dir, { recursive: true });
+  const dbPath = join(dir, 'vault.sqlite');
+  copyFileSync(built, dbPath);                      // alter the copy, never the vault the other tests use
+  const db = new DatabaseSync(dbPath);
+  db.exec("UPDATE followups SET as_of = '2026-06-01' WHERE title = 'Repeat TSH and free T4'");
+  db.close();
+  const port = await freePort(), intakePort = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const server = start(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'),
+    env: { ...process.env, VAULT_DB: dbPath, PORT: String(port), INTAKE_PORT: String(intakePort), BITACORA_CACHE: join(dir, 'cache') } });
+  try {
+    await waitFor(`${base}/api/overview`, server);
+    const { notes } = (await get(base, '/api/attention')).json;
+    assert.equal(notes.find(n => n.title === 'Repeat TSH and free T4')?.newer_since, '2026-06-01');
+    assert.equal(notes.find(n => n.title === 'Thyroid nodule, 4 mm')?.newer_since, null);
+  } finally { server.kill('SIGTERM'); }
+});
