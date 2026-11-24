@@ -14,10 +14,9 @@ export interface Decision { id: string; label: string; date: string | null; valu
 const DAY = 864e5;
 const RANK: Record<Level, number> = { priority: 0, follow: 1, track: 2 };
 const days = (from: string, to: string) => (Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / DAY;
-const ranged = (p: LabPoint) => p.flag != null || p.ref_low != null || p.ref_high != null;
-/** Which way a result is out of range, from its flag (or, with no flag, its limits). */
-const direction = (p: LabPoint): 'high' | 'low' | null =>
-  p.flag === 'high' || p.flag === 'low' ? p.flag : p.flag != null ? null : p.ref_high != null && p.value > p.ref_high ? 'high' : p.ref_low != null && p.value < p.ref_low ? 'low' : null;
+const ranged = (p: LabPoint) => p.ref_low != null || p.ref_high != null || p.flag === 'high' || p.flag === 'low';
+/** Which way a result is out of range: its flag says; with any other flag it is in range. */
+const direction = (p: LabPoint): 'high' | 'low' | null => (p.flag === 'high' || p.flag === 'low' ? p.flag : null);
 
 function judge(test: LabTest, today: string, newest: Map<string, string>): { line: NoteLine | null; decision: Decision } {
   const byDate = new Map<string, LabPoint>();
@@ -38,7 +37,7 @@ function judge(test: LabTest, today: string, newest: Map<string, string>): { lin
     for (let i = dirs.length - 1; i >= 0 && dirs[i] === dir; i--) streak++;
     const limit = dir === 'high' ? last.ref_high : last.ref_low;
     const distance = limit == null ? null : limit === 0 ? 0 : Math.abs(last.value - limit) / Math.abs(limit);
-    const level: Level = streak >= 2 && distance != null && distance >= 0.25 ? 'priority' : 'follow';
+    const level: Level = streak >= 2 && distance != null && distance >= 0.25 - 1e-9 ? 'priority' : 'follow';
     const age = days(last.date, today);
     const months = age > 365 ? Math.floor(age / 30.4375) : null;
     return { line: { ...base, kind: 'out', level, dir, limit, streak, distance, months }, decision: { ...decision, streak, distance, level } };

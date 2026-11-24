@@ -30,7 +30,7 @@ test('back in range only right after an out result', () => {
   assert.equal(l.kind, 'back'); assert.equal(l.level, 'track'); assert.equal(l.outs, 1);
   assert.equal(lines([lab('x', 'G', [pt('2026-07-01', 150, 'high'), pt('2026-08-01', 60, null), pt('2026-10-01', 60, null)])]).length, 0);
   assert.equal(lines([lab('x', 'G', [pt('2026-10-01', 60, null)])]).length, 0);
-  assert.equal(lines([lab('x', 'G', [pt('2026-07-01', 150, 'high'), pt('2026-08-01', 60, null)])]).length, 0); // 91 days
+  assert.equal(lines([lab('x', 'G', [pt('2026-07-01', 150, 'high'), pt('2026-08-01', 60, null)])]).length, 0); // 92 days
 });
 
 test('a result with no range is ignored', () => {
@@ -76,4 +76,26 @@ test('one note per panel, at its highest level', () => {
 test('two results on one date count once', () => {
   const l = one([lab('x', 'G', [pt('2026-08-01', 60, null), pt('2026-10-01', 150, 'high'), pt('2026-10-01', 160, 'high')])]);
   assert.equal(l.streak, 1); assert.equal(l.value, 160);
+});
+
+test('back in range: 90 days still counts, 91 does not', () => {
+  const at = d => lines([lab('x', 'G', [pt('2026-06-01', 150, 'high'), pt(d, 60, null)])]);
+  assert.equal(at('2026-08-03').length, 1); // exactly 90 days before 2026-11-01
+  assert.equal(at('2026-08-02').length, 0); // 91 days
+});
+
+test('exactly 25% past the limit is first despite floating point', () => {
+  const l = one([lab('x', 'G', [pt('2026-09-01', 1.0, 'high', 0.1, 0.8), pt('2026-10-01', 1.0, 'high', 0.1, 0.8)])]);
+  assert.equal(l.streak, 2); assert.equal(l.level, 'priority');
+});
+
+test('not rechecked: 365 days is not yet, 366 is 12 months', () => {
+  assert.equal(one([lab('x', 'G', [pt('2025-11-01', 150, 'high')])]).months, null); // 365
+  assert.equal(one([lab('x', 'G', [pt('2025-10-31', 150, 'high')])]).months, 12); // 366
+});
+
+test('a result with an odd flag and no limits is ignored; a null flag with limits is in range', () => {
+  const l = one([lab('x', 'G', [pt('2026-09-01', 150, 'high'), { date: '2026-10-01', value: 1, ref_low: null, ref_high: null, flag: 'abnormal' }])]);
+  assert.equal(l.date, '2026-09-01'); assert.equal(l.streak, 1);
+  assert.equal(lines([lab('y', 'G', [pt('2026-10-01', 150, null)])]).length, 0);
 });
