@@ -42,6 +42,10 @@
 .hyp i { position: absolute; height: 18px; border-radius: 6px; min-width: 3px; }
 .maskbar { position: relative; height: 10px; border-radius: 99px; background: var(--track); }
 .maskbar i { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--c-air); min-width: 4px; }
+.evticks { position: relative; height: 14px; margin-bottom: 6px; }
+.stagekey.evkey { justify-content: flex-start; padding-top: 12px; }
+.evticks i { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--st-awake); }
+.hero .sub { margin-top: 10px; font-size: 13.5px; color: var(--text-2); }
 .cover { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--text-2); margin-bottom: 9px; }
 .cover b { color: var(--text); }
 /* in Daylight the hero is the one saturated surface on the page; in Night it is a card like the rest */

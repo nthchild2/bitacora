@@ -53,7 +53,7 @@ On Labs, "Add a lab report" takes a PDF, shows the values it read (each as the v
 
 | Screen | What it shows |
 |---|---|
-| Home | Last night, the pinned measures for a week, month or year, what needs attention, the latest labs outside their range, and what is being taken now |
+| Home | The latest night on record from the watch or the machine, with its sleep stages, mask time and breathing events (a part with nothing recorded that night shows empty), the pinned measures for a week, month or year, what needs attention, the latest labs outside their range, and what is being taken now |
 | Trends | Any measures on separate lanes over one time axis, with treatment and event rows above them. A shared hover readout, drag to zoom, daily readings with an optional running average, saved views, and a table view |
 | Timeline | The whole record as a strip to move along, every entry beside what surrounded it, documented and reported apart |
 | Replay | The record played forward visit by visit: lab results, body measures and devices, and results outside their range |
