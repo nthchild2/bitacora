@@ -9,7 +9,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
@@ -21,7 +21,7 @@ const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/M
 // every screen App.tsx routes to, read from its source so a new screen is opened without editing this list
 const SCREENS = [...new Set([...readFileSync(join(ROOT, 'web/src/App.tsx'), 'utf8').matchAll(/route\.path === '(\/[^']+)'/g)].map(m => m[1]))];
 const CRASHED = "This screen couldn't be shown", NOT_FOUND = 'There is no screen at this address';
-const PLAIN = ['activity', 'appointments', 'body', 'claims', 'data', 'documents', 'heart', 'history-check', 'imaging', 'imported', 'insights', 'labs',
+const PLAIN = ['activity', 'appointments', 'attention', 'body', 'claims', 'data', 'documents', 'heart', 'history-check', 'imaging', 'imported', 'insights', 'labs',
   'medications', 'metrics', 'mind', 'notes', 'overview', 'profile', 'replay', 'sleep', 'sources', 'spans', 'studies', 'summary', 'timeline',
   'vault', 'visit', 'volumes', 'workouts'].map(p => `/api/${p}`);
 
@@ -124,6 +124,28 @@ for (const v of vaults) {
       assert.deepEqual(failed, [], `requests that failed:\n${failed.join('\n')}\n\nserver output:\n${server.log.slice(-4000)}`);
     });
 
+    if (v.name === 'made-up person') await t.test('notes: calculated and hand-written, in one list', async () => {
+      const att = (await get(base, '/api/attention')).json;
+      const calc = att.notes.filter(n => n.kind === 'calculated');
+      const line = (group, id) => calc.find(n => n.group === group)?.lines.find(l => l.id === id);
+      assert.equal(calc.find(n => n.group === 'Hormones')?.level, 'follow');
+      assert.ok(line('Hormones', 'lab:tsh'), 'a Hormones note with TSH');
+      assert.equal(line('Hormones', 'lab:tsh').kind, 'out');
+      assert.equal(line('Hormones', 'lab:tsh').streak, 2);
+      assert.ok(calc.find(n => n.group === 'Lipids'), 'a Lipids note');
+      assert.equal(line('Lipids', 'lab:ldl')?.kind, 'out');
+      assert.equal(line('Lipids', 'lab:ldl')?.streak, 3);
+      assert.equal(line('Lipids', 'lab:chol')?.kind, 'back');
+      for (const title of ['Thyroid nodule, 4 mm', 'Repeat TSH and free T4']) {
+        const n = att.notes.find(x => x.kind === 'hand' && x.title === title);
+        assert.ok(n, title);
+        assert.equal(n.newer_since, null, title);
+      }
+      assert.ok(att.decisions.length > 0);
+      assert.deepEqual((await get(base, '/api/overview')).json.followups, att.notes);
+      assert.deepEqual((await get(base, '/api/visit')).json.followups, att.notes);
+    });
+
     await t.test('every screen opens', { skip: !existsSync(CHROME) && 'Chrome not found; set CHROME to its path' }, async () => {
       assert.ok(webDist);
       const web = start('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
@@ -147,3 +169,27 @@ for (const v of vaults) {
     server.kill('SIGTERM');
   });
 }
+
+test('a vault built before the notes were computed still answers', async () => {
+  const dir = join(tmp, 'old-vault');
+  const built = execFileSync('python3', ['-I', join(PIPELINE, 'testvault', 'make.py'), join(tmp, 'old-vault-base')],
+    { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
+  mkdirSync(dir, { recursive: true });
+  const dbPath = join(dir, 'vault.sqlite');
+  copyFileSync(built, dbPath);                      // alter the copy, never the vault the other tests use
+  const db = new DatabaseSync(dbPath);
+  db.exec('ALTER TABLE followups DROP COLUMN about; ALTER TABLE followups DROP COLUMN as_of; DROP TABLE lab_tests');
+  db.close();
+  const port = await freePort(), intakePort = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const server = start(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'),
+    env: { ...process.env, VAULT_DB: dbPath, PORT: String(port), INTAKE_PORT: String(intakePort), BITACORA_CACHE: join(dir, 'cache') } });
+  try {
+    await waitFor(`${base}/api/overview`, server);
+    const att = await get(base, '/api/attention');
+    assert.equal(att.status, 200, server.log.slice(-2000));
+    assert.ok(att.json.notes.some(n => n.kind === 'calculated'));
+    assert.ok(att.json.notes.filter(n => n.kind === 'hand').every(n => n.newer_since === null));
+    for (const path of ['/api/overview', '/api/visit']) assert.equal((await get(base, path)).status, 200, path);
+  } finally { server.kill('SIGTERM'); }
+});

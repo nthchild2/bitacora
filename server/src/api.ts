@@ -6,6 +6,7 @@ import { sleep, sleepNight } from './sleep.ts';
 import { heart, ecg, beats } from './heart.ts';
 import { insights } from './insights.ts';
 import { visit } from './visit.ts';
+import { attention } from './attention.ts';
 import { workouts, workout } from './workouts.ts';
 import { breathNight, breathWindow } from './breath.ts';
 import { activity, fitDay } from './activity.ts';
@@ -48,10 +49,12 @@ export const routes: Record<string, Handler> = {
       today: latest ?? new Date().toISOString().slice(0, 10),
       built: one(v.cache, "SELECT value FROM meta WHERE key='built'")?.value,
       name: v.has('profile_facts') ? (one(v.db, "SELECT value FROM profile_facts WHERE key = 'name'")?.value ?? null) : null,
-      followups: v.has('followups') ? all(v.db, 'SELECT level, title, found, gap, ask, date, source_file AS file, reported FROM followups') : [],
+      followups: attention(v).notes,
       coverage,
     };
   },
+
+  '/api/attention': v => attention(v),
 
   '/api/spans': v => ({
     treatments: v.has('treatments') ? all(v.db, 'SELECT name, grp AS "group", kind, start, end, start_unknown, start_approx, end_approx, basis, note FROM treatments') : [],
