@@ -99,3 +99,36 @@ test('a result with an odd flag and no limits is ignored; a null flag with limit
   assert.equal(l.date, '2026-09-01'); assert.equal(l.streak, 1);
   assert.equal(lines([lab('y', 'G', [pt('2026-10-01', 150, null)])]).length, 0);
 });
+
+test('a newer result with no printed range counts as a recheck', () => {
+  const l = one([lab('x', 'G', [pt('2024-06-01', 150, 'high'), unranged('2026-10-01', 5)])]);
+  assert.equal(l.date, '2024-06-01'); assert.equal(l.months, null); assert.equal(l.unranged_since, '2026-10-01');
+  // an unranged result older than the latest ranged one changes nothing
+  const m = one([lab('x', 'G', [unranged('2024-01-01', 5), pt('2024-06-01', 150, 'high')])]);
+  assert.equal(m.unranged_since, null); assert.ok(m.months >= 28);
+  assert.equal(one([lab('x', 'G', [pt('2026-10-01', 150, 'high')])]).unranged_since, null);
+});
+
+test('a flag other than high or low is never judged, even with limits', () => {
+  const l = one([lab('x', 'G', [pt('2026-08-01', 150, 'high'), { date: '2026-10-01', value: 160, ref_low: 40, ref_high: 100, flag: 'abnormal' }])]);
+  assert.equal(l.kind, 'out'); assert.equal(l.date, '2026-08-01');
+});
+
+test('lines: out before back, then measured test before index, then distance largest first', () => {
+  const r = labNotes([
+    lab('back', 'G', [pt('2026-08-01', 150, 'high'), pt('2026-10-01', 60, null)]),
+    lab('idx', 'G', [pt('2026-10-01', 400, 'high')], { inputs: ['lab:zzz'] }),
+    lab('near', 'G', [pt('2026-10-01', 110, 'high')]),
+    lab('far', 'G', [pt('2026-10-01', 130, 'high')]),
+  ], today);
+  assert.deepEqual(r.notes[0].lines.map(l => l.id), ['lab:far', 'lab:near', 'lab:idx', 'lab:back']);
+});
+
+test('notes: by level, then newest date first', () => {
+  const r = labNotes([
+    lab('a', 'Old', [pt('2026-08-01', 150, 'high')]),
+    lab('b', 'New', [pt('2026-10-01', 150, 'high')]),
+    lab('c', 'Strong', [pt('2026-08-01', 30, 'low'), pt('2026-09-01', 29, 'low')]),
+  ], today);
+  assert.deepEqual(r.notes.map(n => n.group), ['Strong', 'New', 'Old']);
+});
