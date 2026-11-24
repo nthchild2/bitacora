@@ -215,3 +215,27 @@ test('newer results since a note was written are flagged, strictly after its dat
     assert.equal(notes.find(n => n.title === 'Thyroid nodule, 4 mm')?.newer_since, null);
   } finally { server.kill('SIGTERM'); }
 });
+
+test('a malformed list in the vault does not take the notes down', async () => {
+  const dir = join(tmp, 'badjson-vault');
+  const built = execFileSync('python3', ['-I', join(PIPELINE, 'testvault', 'make.py'), join(tmp, 'badjson-vault-base')],
+    { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
+  mkdirSync(dir, { recursive: true });
+  const dbPath = join(dir, 'vault.sqlite');
+  copyFileSync(built, dbPath);                      // alter the copy, never the vault the other tests use
+  const db = new DatabaseSync(dbPath);
+  db.exec("UPDATE followups SET about = 'not json' WHERE title = 'Repeat TSH and free T4'; UPDATE lab_tests SET inputs = '{' WHERE key = (SELECT key FROM lab_tests WHERE inputs IS NOT NULL LIMIT 1)");
+  db.close();
+  const port = await freePort(), intakePort = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const server = start(process.execPath, ['src/index.ts'], { cwd: join(ROOT, 'server'),
+    env: { ...process.env, VAULT_DB: dbPath, PORT: String(port), INTAKE_PORT: String(intakePort), BITACORA_CACHE: join(dir, 'cache') } });
+  try {
+    await waitFor(`${base}/api/overview`, server);
+    const att = await get(base, '/api/attention');
+    assert.equal(att.status, 200, server.log.slice(-2000));
+    assert.equal(att.json.notes.find(n => n.title === 'Repeat TSH and free T4')?.newer_since, null);
+    assert.ok(att.json.notes.some(n => n.kind === 'calculated'));
+    for (const path of ['/api/overview', '/api/visit']) assert.equal((await get(base, path)).status, 200, path);
+  } finally { server.kill('SIGTERM'); }
+});

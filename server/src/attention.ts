@@ -10,13 +10,17 @@ export interface HandNote { kind: 'hand'; level: Level; title: string; found: st
 export type AttentionNote = CalcNote | HandNote;
 
 const RANK: Record<Level, number> = { priority: 0, follow: 1, track: 2 };
+/** A JSON list of strings from a vault cell; anything else (bad JSON, another shape) counts as empty. */
+function strings(cell: unknown): string[] {
+  try { const x = typeof cell === 'string' ? JSON.parse(cell) : null; return Array.isArray(x) && x.every(i => typeof i === 'string') ? x : []; } catch { return []; }
+}
 const columns = (v: Vault, table: string) => new Set(all(v.db, `PRAGMA table_info(${table})`).map(c => c.name));
 
 function labTests(v: Vault): LabTest[] {
   const catalogue = new Map<string, { read: boolean; inputs: string[] }>();
   if (v.has('lab_tests')) {
     for (const r of all(v.db, 'SELECT key, read, inputs FROM lab_tests')) {
-      const keys: string[] = r.inputs ? JSON.parse(r.inputs) : [];
+      const keys = strings(r.inputs);
       catalogue.set(r.key, { read: !!r.read, inputs: keys.map(k => `lab:${k}`) });
     }
   }
@@ -35,7 +39,7 @@ function handNotes(v: Vault): HandNote[] {
   const have = columns(v, 'followups');
   const rows = all(v.db, `SELECT level, title, found, gap, ask, date, source_file AS file, reported, ${have.has('about') ? 'about' : 'NULL AS about'}, ${have.has('as_of') ? 'as_of' : 'NULL AS as_of'} FROM followups ORDER BY rowid`);
   return rows.map(r => {
-    const about: string[] = r.about ? JSON.parse(r.about) : [];
+    const about = strings(r.about);
     let newer: string | null = null;
     if (r.as_of && about.length) {
       const marks = about.map(() => '?').join(',');
