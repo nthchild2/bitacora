@@ -35,6 +35,9 @@ const READING = { available: true, reason: null, chunks: [{ ok: true,
     { kind: 'procedure', name: 'Apendicectomía', date: '12/03/2009', quote: 'Apendicectomía el 12/03/2009' },
     { kind: 'medication', name: 'Metformina', dose: '850 mg', quote: 'Metformina 850 mg cada 12 h' },
   ] }] };
+// a lab report, as intake.test.mjs makes one: the lab reader reads it, so it is not read here
+const REPORT = ['LABORATORIO DE ANALISIS CLINICOS', 'Fecha Toma: 15/11/2026 08:10:00AM', 'QUIMICA CLINICA', '+INSULINA EN SUERO 10.50 uU/mL 2.60 - 24.90',
+  'COLESTEROL HDL 41.0 mg/dL 40.0 - 60.0', 'COLESTEROL TOTAL 182.0 mg/dL 0.0 - 200.0', 'FERRITINA 80.00 ug/L 30.00 - 400.00'];
 
 function pdf(name, lines) {
   const txt = join(tmp, name + '.txt'), out = join(tmp, name + '.pdf');
@@ -124,6 +127,13 @@ test('only PDFs and photos, only from the app', { skip }, async () => {
   assert.match((await none.json()).error, /no open order for Nada/);
 });
 
+test('a lab report is sent to Labs and not kept', { skip }, async () => {
+  const r = await upload(pdf('lab', REPORT), 'quimica-documentos.pdf');
+  assert.equal(r.status, 200, await r.clone().text());
+  assert.deepEqual(await r.json(), { lab: true, name: 'quimica-documentos.pdf' });
+  assert.deepEqual(uploadsHolding('quimica-documentos.pdf'), []);
+});
+
 test('a document is reviewed, added, and its order cleared', { skip }, async () => {
   const r = await upload(rxPdf, 'receta.pdf');
   assert.equal(r.status, 200, await r.clone().text());
@@ -195,6 +205,19 @@ test('a document without a date is kept until one is chosen', { skip }, async ()
   assert.equal(rev.doc.date, DAY);
   assert.deepEqual(rev.proposals.map(p => p.kind), ['medication']);
   assert.ok(existsSync(join(UPLOADS, j.id, 'review.json')));
+  // added with nothing taken (it is still filed); while the add runs (its choices are written first), the upload can't be reviewed again
+  const adding = asJson('/intake/document/add', { id: j.id, doc: rev.doc, choices: [] });
+  for (const end = Date.now() + 10_000; !existsSync(join(UPLOADS, j.id, 'choices.json'));) {
+    if (Date.now() > end) assert.fail('the add never wrote its choices');
+    await sleep(5);
+  }
+  const during = await post(`/intake/document/review?id=${j.id}&date=${DAY}`, undefined);
+  assert.equal(during.status, 409, await during.clone().text());
+  assert.match((await during.json()).error, /being added/);
+  const added = await adding;
+  assert.equal(added.status, 200, await added.clone().text());
+  assert.deepEqual(await added.json(), { added: 0, file: 'sin fecha.pdf' });
+  assert.equal(existsSync(join(UPLOADS, j.id)), false);
 });
 
 test('an unavailable reader leaves nothing behind', { skip }, async () => {

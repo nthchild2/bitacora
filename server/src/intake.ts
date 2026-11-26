@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { addFile, build, removeFile, status, sweepBatches } from './exports.ts';
 import type { Vaults } from './vaults.ts';
-import { mkdir, writeFile, readdir, rm, stat, access } from 'node:fs/promises';
+import { mkdir, writeFile, readdir, rm, stat, access, utimes } from 'node:fs/promises';
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const KEEP_MS = 30 * 60 * 1000;
@@ -18,6 +18,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f-]{36}$/;
 const LAB_SCRIPT = 'loaders/add_lab_report.py', DOC_SCRIPT = 'loaders/read_document.py';
 const BUSY = 'Another report or document is being added. Try again in a moment.';
+const REVIEWING = 'This document is still being reviewed. Try again in a moment.';
 const GONE = 'That upload is unknown or has expired. Choose the file again.';
 // what a document may be: the content type the browser sends, the file's first bytes, and the names it may keep (the first when its own isn't one)
 const KINDS = [
@@ -32,6 +33,10 @@ type Result = { status: number; body: Record<string, unknown>; stdout: string };
 type Pipeline = { pipeline: string; vaultDir: string }; // the pipeline's folder, and the folder of the vault it rebuilds
 
 let adding = false; // one add at a time (a lab report, a document or an order cleared): each rebuilds part of the vault
+// the document upload being added, and those being reviewed: a review and an add of the same upload never run together (either could
+// remove the folder under the other), and the sweep leaves them alone
+let addingId: string | null = null;
+const reviewing = new Set<string>();
 
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -71,7 +76,7 @@ async function sweep() {
   await sweepBatches(UPLOADS);
   try {
     for (const d of await readdir(UPLOADS)) {
-      if (!ID.test(d)) continue;
+      if (!ID.test(d) || d === addingId || reviewing.has(d)) continue;
       const p = join(UPLOADS, d);
       if (Date.now() - (await stat(p)).mtimeMs > KEEP_MS) await rm(p, { recursive: true, force: true });
     }
@@ -133,6 +138,9 @@ async function addReport(o: Pipeline, req: IncomingMessage, res: ServerResponse)
 }
 
 const exists = (path: string) => access(path).then(() => true, () => false);
+// an upload in use is new again for the sweep: overwriting a file in its folder doesn't move the folder's time
+const touch = (dir: string) => { const now = new Date(); return utimes(dir, now, now).catch(() => { /* gone: the caller finds out */ }); };
+const missing = (e: unknown) => (e as NodeJS.ErrnoException)?.code === 'ENOENT';
 
 // a document's upload: its folder in UPLOADS, and the file kept there under its own name, beside the reading saved for it (so a second
 // review doesn't ask the model again), the review's answer and the choices made on it
@@ -155,7 +163,11 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
     if (body.length) return send(res, 400, { error: 'Send a file, or the id of one sent before, not both.' });
     const u = await upload(again);
     if (!u) return send(res, 404, { error: GONE });
+    if (again === addingId) return send(res, 409, { error: BUSY });
+    if (reviewing.has(again)) return send(res, 409, { error: REVIEWING });
     ({ dir, file } = u); id = again;
+    reviewing.add(id);
+    await touch(dir);
   } else {
     const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
     const kind = KINDS.find(k => k.type === type);
@@ -164,15 +176,23 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
     file = join(dir, safeName(req.headers['x-file-name'] as string | undefined, kind.exts, 'document'));
     await mkdir(dir, { recursive: true });
     await writeFile(file, body);
+    reviewing.add(id);
   }
-  const r = await run(o, DOC_SCRIPT, file, ['--review', '--reading', join(dir, 'reading.json'), ...(date ? ['--date', date] : [])]);
-  const answer = join(dir, 'review.json');
-  if (r.status === 200) { await writeFile(answer, r.stdout); return send(res, 200, { id, ...r.body }); }
-  await rm(answer, { force: true });
-  // a document that gives no date waits for one, with what was read; any other failure leaves nothing behind
-  if (r.body.needs === 'date') return send(res, r.status, { id, ...r.body });
-  await rm(dir, { recursive: true, force: true });
-  send(res, r.status, r.body);
+  try {
+    const r = await run(o, DOC_SCRIPT, file, ['--review', '--reading', join(dir, 'reading.json'), ...(date ? ['--date', date] : [])]);
+    const answer = join(dir, 'review.json');
+    // a lab report goes to Labs, which takes the file again: nothing is kept here
+    if (r.status === 200 && r.body.lab === true) { await rm(dir, { recursive: true, force: true }); return send(res, 200, r.body); }
+    if (r.status === 200) {
+      try { await writeFile(answer, r.stdout); } catch (e) { if (missing(e)) return send(res, 404, { error: GONE }); throw e; }
+      return send(res, 200, { id, ...r.body });
+    }
+    await rm(answer, { force: true });
+    // a document that gives no date waits for one, with what was read; any other failure leaves nothing behind
+    if (r.body.needs === 'date') return (await exists(dir)) ? send(res, r.status, { id, ...r.body }) : send(res, 404, { error: GONE });
+    await rm(dir, { recursive: true, force: true });
+    send(res, r.status, r.body);
+  } finally { reviewing.delete(id); }
 }
 
 // adds a reviewed document with the person's choices ({ doc, choices }, as the pipeline takes them); the vault is rebuilt
@@ -185,14 +205,16 @@ async function addDocument(o: Pipeline, req: IncomingMessage, res: ServerRespons
   const answer = join(u.dir, 'review.json'), choices = join(u.dir, 'choices.json');
   if (!(await exists(answer))) return send(res, 422, { error: "The document hasn't been reviewed with its date yet. Choose its date first." });
   if (adding) return send(res, 409, { error: BUSY });
-  adding = true;
+  if (reviewing.has(q.id)) return send(res, 409, { error: REVIEWING });
+  adding = true; addingId = q.id;
   try {
+    await touch(u.dir);
     await writeFile(choices, JSON.stringify({ doc: q.doc, choices: q.choices }));
     const r = await run(o, DOC_SCRIPT, u.file, ['--add', '--review', answer, '--choices', choices]);
     // an added document is in the vault now; a refused one stays, so the choices can be changed and the add tried again
     if (r.status === 200) await rm(u.dir, { recursive: true, force: true });
     send(res, r.status, r.body);
-  } finally { adding = false; }
+  } finally { adding = false; addingId = null; }
 }
 
 // marks an open order (ordered, not registered) as no longer waiting for a result; the vault is rebuilt

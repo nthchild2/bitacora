@@ -82,11 +82,11 @@ export interface DocReview {
   /** lines left out when this document was added before, not proposed again */
   left_out_before: number;
 }
-/** The review's answer for a PDF the lab reader reads: it goes to the lab report review instead. */
-export interface DocLab { id: string; lab: true; name: string }
+/** The review's answer for a PDF the lab reader reads: it goes to the lab report review instead, which takes the file again (nothing is kept). */
+export interface DocLab { lab: true; name: string }
 /** The review's answer (status 422) for a document that gives no date: what was read, not compared. The upload is kept: review it again
  *  with `?id=<id>&date=YYYY-MM-DD` and no body. */
-export interface DocNeedsDate { id: string; error: string; needs: 'date'; doc: DocDetails; proposals: Pick<DocProposal, 'n' | 'kind' | 'fields' | 'quote'>[]; kept: Omit<DocKept, 'says'>[] }
+export interface DocNeedsDate { id: string; error: string; needs: 'date'; doc: DocDetails; proposals: Pick<DocProposal, 'n' | 'kind' | 'fields' | 'quote'>[]; kept: DocKept[] }
 /** The person's choice for one proposal: taken or not, its edited fields, and for a `disagrees` one taken, how it is settled. A proposal
  *  not listed is not taken. Sent to POST /intake/document/add as `{ id, doc, choices }`. */
 export interface DocChoice { n: number; take: boolean; fields?: Record<string, DocValue>; settle?: 'document' | 'on_file' }
