@@ -103,7 +103,7 @@ function failure(status: number, body: { error?: string }): string {
   return `The helper answered ${status}.`;
 }
 
-async function post(url: string, init: RequestInit): Promise<{ ok: boolean; status: number; body: any }> {
+export async function post(url: string, init: RequestInit): Promise<{ ok: boolean; status: number; body: any }> {
   try {
     const res = await fetch(url, { method: 'POST', ...init });
     const body = await res.json().catch(() => ({}));

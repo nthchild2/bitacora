@@ -22,6 +22,11 @@ const RANGES: [string, string, number | null][] = [['all', 'All', null], ['5y', 
 const GLYPH: Record<Effect, string> = { better: '▲', worse: '▼', mixed: '±', unclear: '?', none: '–' };
 const WORD: Record<Effect, string> = { better: 'Better', worse: 'Worse', mixed: 'Mixed', unclear: 'Unclear', none: 'No change' };
 
+/** The course's name, then its dose when a document gave one, unless the name already ends with it. */
+const withDose = (x: Rx) => {
+  const d = [x.dose, x.howOften].filter(Boolean).join(', ');
+  return d && !x.name.trim().toLowerCase().endsWith((x.dose ?? d).toLowerCase()) ? `${x.name} · ${d}` : x.name;
+};
 const ongoing = (x: Rx) => x.kind === 'span' && (x.current || !x.end);
 const startText = (x: Rx) => (x.startUnknown ? `by ${fmtMonth(x.start!)}` : x.startApprox ? `about ${fmtMonth(x.start!)}` : fmtDate(x.start!));
 const endText = (x: Rx) => (ongoing(x) ? 'now' : x.endApprox ? `about ${fmtMonth(x.end!)}` : fmtDate(x.end!));
@@ -75,7 +80,7 @@ export function Medications({ route }: { route: Route }) {
             {current.map(m => (
               <div key={m.name} className="rx-nowrow" style={tint(groupColor(m.group))}>
                 <i aria-hidden />
-                <span className="rx-nowname"><b title={m.name}>{m.name}</b>{m.group && <small>{m.group}</small>}</span>
+                <span className="rx-nowname"><b title={withDose(m)}>{withDose(m)}</b>{m.group && <small>{m.group}</small>}</span>
                 <span className="rx-nowsince">since {m.startApprox ? `about ${fmtMonth(m.start!)}` : fmtDate(m.start!)}<small>{duration(m, data.today)}</small></span>
                 <BasisMark b={m.basis} />
               </div>
@@ -144,7 +149,7 @@ function Undated({ x, fx }: { x: Rx; fx: EffectRow[] }) {
     <div className="rx-undated">
       <button className="rx-undhead" onClick={() => more && setOpen(o => !o)} aria-expanded={more ? open : undefined} style={{ cursor: more ? 'pointer' : 'default' }}>
         <span className="cond-caret" aria-hidden>{more ? (open ? '▾' : '▸') : ''}</span>
-        <b>{x.name}</b>
+        <b>{withDose(x)}</b>
         <span>{n > 0 && `${n} effect${n === 1 ? '' : 's'}`}</span>
         <BasisMark b={x.basis} />
       </button>
@@ -255,7 +260,7 @@ function History({ data, route }: { data: MedsData; route: Route }) {
             <tbody>
               {[...data.treatments].sort((a, b) => (b.start ?? '').localeCompare(a.start ?? '')).map(x => (
                 <tr key={key(x)}>
-                  <td><b>{x.name}</b>{x.note && <span className="small" style={{ display: 'block', color: 'var(--text-2)', maxWidth: 620 }}>{x.note}</span>}</td>
+                  <td><b>{withDose(x)}</b>{x.note && <span className="small" style={{ display: 'block', color: 'var(--text-2)', maxWidth: 620 }}>{x.note}</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{x.group && <span className="rowlabel"><i className="swatch" style={{ background: groupColor(x.group) }} />{x.group}</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{x.kind === 'undated' ? 'Unknown' : x.kind === 'point' ? fmtDate(x.start!) : startText(x)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{x.kind === 'span' ? endText(x) : ''}</td>
