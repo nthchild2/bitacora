@@ -1,10 +1,13 @@
-// The intake helper: takes a lab report PDF and hands it to the vault pipeline's command (add_lab_report.py).
+// The intake helper: takes a lab report PDF and hands it to the vault pipeline's command (add_lab_report.py), builds a new vault from a
+// person's exports (exports.ts), and switches which vault the app shows (vaults.ts).
 // It is separate from the API server, which stays read-only. It binds to 127.0.0.1 and answers only the app's own pages.
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { addFile, build, removeFile, status, sweepBatches } from './exports.ts';
+import type { Vaults } from './vaults.ts';
 import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
 
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -14,6 +17,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f-]{36}$/;
 
 type Result = { status: number; body: Record<string, unknown> };
+type Lab = { pipeline: string; vaultDir: string };
 
 let adding = false; // one add at a time: it rebuilds part of the vault
 
@@ -47,17 +51,19 @@ function readBody(req: IncomingMessage): Promise<Buffer | null> {
   });
 }
 
-// drops uploads nobody added within 30 minutes
+// drops lab uploads nobody added within 30 minutes (export batches keep longer: see exports.ts)
 async function sweep() {
+  await sweepBatches(UPLOADS);
   try {
     for (const d of await readdir(UPLOADS)) {
+      if (!ID.test(d)) continue;
       const p = join(UPLOADS, d);
       if (Date.now() - (await stat(p)).mtimeMs > KEEP_MS) await rm(p, { recursive: true, force: true });
     }
   } catch { /* nothing uploaded yet */ }
 }
 
-function run(o: { pipeline: string; vaultDir: string }, file: string, args: string[]): Promise<Result> {
+function run(o: Lab, file: string, args: string[]): Promise<Result> {
   return new Promise(ok => {
     // the pipeline finds the person's record through VAULT_HOME; a VAULT_RECORD left in this server's environment would send the add
     // into another person's record and originals, so it is cleared
@@ -74,7 +80,7 @@ function run(o: { pipeline: string; vaultDir: string }, file: string, args: stri
   });
 }
 
-async function review(o: { pipeline: string; vaultDir: string }, req: IncomingMessage, res: ServerResponse, url: URL) {
+async function review(o: Lab, req: IncomingMessage, res: ServerResponse, url: URL) {
   const date = url.searchParams.get('date');
   if (date !== null && !DATE.test(date)) return send(res, 400, { error: 'The date must be YYYY-MM-DD.' });
   const body = await readBody(req);
@@ -92,7 +98,7 @@ async function review(o: { pipeline: string; vaultDir: string }, req: IncomingMe
   send(res, r.status, r.status === 200 ? { id, ...r.body } : r.body);
 }
 
-async function addReport(o: { pipeline: string; vaultDir: string }, req: IncomingMessage, res: ServerResponse) {
+async function addReport(o: Lab, req: IncomingMessage, res: ServerResponse) {
   const raw = await readBody(req);
   let q: { id?: unknown; date?: unknown } = {};
   try { q = JSON.parse(raw?.toString('utf8') ?? ''); } catch { /* checked below */ }
@@ -109,20 +115,45 @@ async function addReport(o: { pipeline: string; vaultDir: string }, req: Incomin
   } finally { adding = false; }
 }
 
-export function startIntake(o: { pipeline: string; vaultDir: string; port: number }): Server {
+async function json(req: IncomingMessage): Promise<Record<string, unknown>> {
+  try { const j = JSON.parse((await readBody(req))?.toString('utf8') ?? ''); return j && typeof j === 'object' ? j : {}; } catch { return {}; }
+}
+
+export function startIntake(o: { pipeline: string; vaults: Vaults; port: number }): Server {
+  // a lab report goes into the vault open now; the pipeline rebuilds health.sqlite in its folder, so a vault under another name can't take one
+  const lab = (): Lab | string => {
+    const path = o.vaults.current().path;
+    return basename(path) === 'health.sqlite' ? { pipeline: o.pipeline, vaultDir: dirname(path) } : `Lab reports can't be added here: the pipeline rebuilds health.sqlite, and this vault is ${basename(path)}.`;
+  };
+  const answer = (res: ServerResponse) => (r: { status: number; body: unknown }) => send(res, r.status, r.body);
   const server = createServer((req, res) => {
     (async () => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       // browsers send Origin on every post; only the app itself (the web app on 127.0.0.1 or localhost) may use this
       if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.origin ?? '')) return send(res, 403, { error: 'Not allowed from there.' });
       await sweep();
-      if (req.method === 'POST' && url.pathname === '/intake/lab-report/review') return review(o, req, res, url);
-      if (req.method === 'POST' && url.pathname === '/intake/lab-report/add') return addReport(o, req, res);
-      send(res, 404, { error: 'Not found.' });
+      if (req.method !== 'POST') return send(res, 404, { error: 'Not found.' });
+      const p = url.pathname;
+      if (p === '/intake/lab-report/review' || p === '/intake/lab-report/add') {
+        const l = lab();
+        if (typeof l === 'string') { req.resume(); return send(res, 409, { error: l }); }
+        return p.endsWith('/review') ? review(l, req, res, url) : addReport(l, req, res);
+      }
+      if (p === '/intake/exports/file') return addFile({ pipeline: o.pipeline, uploads: UPLOADS }, req, url).then(answer(res));
+      if (p === '/intake/exports/remove') return removeFile({ uploads: UPLOADS }, await json(req)).then(answer(res));
+      if (p === '/intake/exports/build') return build({ pipeline: o.pipeline, uploads: UPLOADS }, await json(req)).then(answer(res));
+      if (p === '/intake/exports/status') { req.resume(); return answer(res)(status()); }
+      if (p === '/intake/vaults') { req.resume(); return send(res, 200, { current: o.vaults.current().id, vaults: o.vaults.list() }); }
+      if (p === '/intake/vaults/open') {
+        const q = await json(req);
+        if (typeof q.id !== 'string' || !o.vaults.open(q.id)) return send(res, 404, { error: 'There is no vault of that id.' });
+        return send(res, 200, { current: o.vaults.current().id });
+      }
+      req.resume(); send(res, 404, { error: 'Not found.' });
     })().catch(e => { if (!res.headersSent) send(res, 500, { error: String(e?.message ?? e) }); else res.end(); });
   });
   // a busy port (a second copy running) must not take the API server down with it
-  server.on('error', e => console.error(`Lab report intake is off: ${e.message}`));
-  server.listen(o.port, '127.0.0.1', () => console.log(`Lab report intake on http://127.0.0.1:${o.port}`));
+  server.on('error', e => console.error(`Intake helper is off: ${e.message}`));
+  server.listen(o.port, '127.0.0.1', () => console.log(`Intake helper on http://127.0.0.1:${o.port}`));
   return server;
 }

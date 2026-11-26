@@ -125,8 +125,8 @@ test('add puts the report in the vault, once', { skip }, async () => {
   assert.deepEqual(snapshot(decoy), decoyBefore);
 });
 
-test('no helper for a vault the pipeline does not rebuild', { skip }, async () => {
-  // the pipeline always rebuilds <folder>/health.sqlite: for a vault under another name the helper stays off and the log says why
+test('no lab reports for a vault the pipeline does not rebuild', { skip }, async () => {
+  // the pipeline always rebuilds <folder>/health.sqlite: for a vault under another name the helper refuses lab reports and says why
   const other = join(tmp, 'other', 'mine.sqlite');
   cpSync(dbPath, other);
   if (existsSync(dbPath + '-wal')) cpSync(dbPath + '-wal', other + '-wal');
@@ -141,7 +141,11 @@ test('no helper for a vault the pipeline does not rebuild', { skip }, async () =
     if (q.exitCode !== null || Date.now() > end) throw new Error(`the server did not start\n${q.log}`);
     await sleep(250);
   }
-  await sleep(500);
-  await assert.rejects(fetch(`http://127.0.0.1:${ip}/intake/lab-report/review`, { method: 'POST', headers: { Origin: ORIGIN } }));
-  assert.match(q.log, /Lab report intake is off: the pipeline rebuilds health\.sqlite/);
+  let r;
+  for (const end2 = Date.now() + 30_000; ;) {
+    try { r = await fetch(`http://127.0.0.1:${ip}/intake/lab-report/review`, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/pdf' }, body: await readFile(reportPdf) }); break; }
+    catch { if (Date.now() > end2) throw new Error(`the helper did not start\n${q.log}`); await sleep(250); }
+  }
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /the pipeline rebuilds health\.sqlite, and this vault is mine\.sqlite/);
 });

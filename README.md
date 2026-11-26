@@ -49,6 +49,8 @@ echo 'VAULT_PIPELINE=/path/to/vault-pipeline' >> .env
 
 On Labs, "Add a lab report" takes a PDF, shows the values it read (each as the vault would store it, with the line it came from), the lines it skipped or did not read, and adds them to the vault once you confirm the sample date. A value another report of the same date already gave is shown as not added, and a report already in the vault, under any name, is not added again. It only takes PDFs that have text, not scans, and results in words, such as urinalysis or serology, are not read yet. A second local server, the intake helper, does the work by running the pipeline's `add_lab_report.py`. It needs `VAULT_PIPELINE` in `.env` (see Tests), listens on 127.0.0.1:4318 (`INTAKE_PORT` changes it), and starts with `npm run dev`. The read-only API on 4317 is unchanged; it reopens the vault by itself a few seconds after the file changes.
 
+Vaults (in Records) starts a new person's vault from their exports: the zip the Health app makes, a ResMed CPAP card zipped, and the zip a Google Takeout makes with Fit. Each file is uploaded and checked on its own, then the same intake helper runs the pipeline's `intake.py` in the background and the page follows it. The new vault lives in its own folder under `~/.bitacora/vaults/` (`BITACORA_VAULTS` names another), with the files kept as given. Vaults also opens any of them, and a line at the top of every screen leads back to yours. The vault `VAULT_DB` names is the one that opens at every start; nothing else is remembered across a restart.
+
 ## Screens
 
 | Screen | What it shows |

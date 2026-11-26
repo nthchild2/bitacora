@@ -187,7 +187,11 @@ Checked three ways:
 
 This found one more fault that only a new person would hit: the CPAP stage stopped for a card with no older copies beside it. Fixed.
 
-**6.1, the app side (lab reports done, 23 November 2026).** Lab reports can be added from the Labs screen. A local intake helper, a separate server from the read-only API, takes the PDF, shows what was read, and on confirmation runs the pipeline's `add_lab_report.py`. The API reopens the vault by itself afterwards. Exports still go through `intake.py` by hand.
+**6.1, the app side (done, 25 November 2026).** Lab reports can be added from the Labs screen. A local intake helper, a separate server from the read-only API, takes the PDF, shows what was read, and on confirmation runs the pipeline's `add_lab_report.py`. The API reopens the vault by itself afterwards.
+
+Exports go through the Vaults screen (25 November 2026). Each file is streamed to disk as it uploads and checked with `intake.py --check`; a file intake can't read is refused at once, and so is a second file of the same kind. The build runs `intake.py --json` in the background, one at a time, and the page shows which of its eight steps is running. A new vault goes into its own folder under `~/.bitacora/vaults/`; a failed build leaves nothing there and keeps the uploads for another try. When no Apple export names a home time zone the page asks for one, offering the computer's. The server can switch to any of these vaults and back; the person's own vault (`VAULT_DB`) opens at every start.
+
+Not done here: updating an existing vault with a newer export (the pipeline's intake would repoint the first vault's originals, and a CPAP card update has steps intake doesn't take), a CPAP card given as a folder (the page takes zips), and adding a person's own history.
 
 ### 7. Computed attention (done, 24 November 2026)
 Done: the notes are now worked out from the lab results by fixed rules and shown on Home and Visit prep beside the hand-written ones. A test is flagged when its latest result is out of range, first when its last two results were and it is at least 25% past the limit; a test back in range shows for 90 days; a test out of range and not repeated for over a year is marked as not rechecked. Indexes worked out from other tests are ranked after the tests themselves. Each note opens to the lines behind it and the rule in plain words. Left for later: a test ordered with no result, a recommendation with nothing after it, and the model-written explanation.
