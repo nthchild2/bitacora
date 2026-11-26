@@ -9,7 +9,8 @@ function lineText(l: NoteLine): string {
   const limit = l.limit == null ? '' : ` (limit ${fmtNum(l.limit, l.decimals)})`;
   const streak = l.streak >= 2 ? `, ${l.dir} on the last ${l.streak} results` : '';
   const stale = l.months != null ? `, not rechecked in ${l.months} months` : '';
-  return `${head}${limit} · ${fmtDate(l.date)}${streak}${stale}`;
+  const recheck = l.unranged_since ? `, rechecked ${fmtDate(l.unranged_since)} with no printed range` : '';
+  return `${head}${limit} · ${fmtDate(l.date)}${streak}${stale}${recheck}`;
 }
 
 const RULE = 'Calculated from your lab results. First when a test is out of range on its last two results and at least 25% past the limit; back in range shows for 90 days.';
