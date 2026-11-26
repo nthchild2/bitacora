@@ -1,11 +1,11 @@
-// The intake helper reads a medical document with the vault pipeline's read_document.py: a review, an add with the person's choices, and
-// an order cleared; and the API returns what that adds (a course's dose, the orders, entries to settle). Builds the made-up person, starts
-// the API server (which starts the helper) on free ports with a fixed reading in place of Apple's model, and posts PDFs to it. Skipped
-// without VAULT_PIPELINE or macOS's cupsfilter. Nothing is written outside a temporary folder.
+// The intake helper reads a medical document with the vault pipeline's read_document.py: a review, an add with the person's choices, an
+// order cleared, and an upload cancelled; and the API returns what that adds (a course's dose, the orders, entries to settle). Builds the
+// made-up person, starts the API server (which starts the helper) on free ports with a fixed reading in place of Apple's model, and posts
+// PDFs and a photo to it. Skipped without VAULT_PIPELINE or macOS's cupsfilter. Nothing is written outside a temporary folder.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, writeFileSync, readFileSync, readdirSync, cpSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, existsSync, writeFileSync, readFileSync, readdirSync, cpSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -226,10 +226,28 @@ test('a document without a date is kept until one is chosen', { skip }, async ()
   const during = await post(`/intake/document/review?id=${j.id}&date=${DAY}`, undefined);
   assert.equal(during.status, 409, await during.clone().text());
   assert.match((await during.json()).error, /being added/);
+  // nor can any other document be reviewed while the vault is rebuilt, nor this upload be cancelled
+  const other = await upload(rxPdf, 'otra receta.pdf');
+  assert.equal(other.status, 409, await other.clone().text());
+  assert.equal((await other.json()).error, 'Another report or document is being added. Try again in a moment.');
+  assert.deepEqual(uploadsHolding('otra receta.pdf'), []);
+  const cancel = await post(`/intake/document/cancel?id=${j.id}`, undefined);
+  assert.equal(cancel.status, 409, await cancel.clone().text());
   const added = await adding;
   assert.equal(added.status, 200, await added.clone().text());
   assert.deepEqual(await added.json(), { added: 0, file: 'sin fecha.pdf' });
   assert.equal(existsSync(join(UPLOADS, j.id)), false);
+  // the iron it read and was left out is kept with the document only: not on Medications, and no evidence for her iron deficiency (whose
+  // terms its line would match)
+  await until('the document', '/api/documents', d => d.docs?.some(x => x.file === 'sin fecha.pdf'));
+  const meds = await get('/api/medications');
+  assert.deepEqual(meds.documents.filter(d => d.file === 'sin fecha.pdf'), []);
+  assert.ok(meds.documents.some(d => d.file === 'receta.pdf'));
+  const iron = (await get('/api/summary')).conditions.find(c => c.name === 'Iron deficiency');
+  assert.equal(iron.state, 'past');
+  assert.deepEqual(iron.documents.filter(d => d.file === 'sin fecha.pdf'), []);
+  const doc = await get(`/api/doc?file=${encodeURIComponent('sin fecha.pdf')}`);
+  assert.deepEqual(doc.facts.filter(f => f.type === 'medication').map(f => JSON.parse(f.fields).left_out), [true]);
 });
 
 test('an unavailable reader leaves nothing behind', { skip }, async () => {
@@ -238,6 +256,79 @@ test('an unavailable reader leaves nothing behind', { skip }, async () => {
   assert.equal(r.status, 422);
   assert.match((await r.json()).error, /Apple Intelligence is off/);
   assert.deepEqual(uploadsHolding('receta3.pdf'), []);
+});
+
+// a pipeline whose document review takes its time, for stopping one: its first review of a file named lenta… asks for a date at once, and
+// any other review writes its process id beside the reading's folder and waits
+const SLOW = `import os, sys, json, time, signal
+signal.signal(signal.SIGTERM, lambda *a: (print(json.dumps({'error': 'Stopped before the document was read.'})), sys.exit(1)))
+name = os.path.basename(sys.argv[1])
+if '--date' not in sys.argv and name.startswith('lenta'):
+    print(json.dumps({'error': 'The document does not say its date. Choose one.', 'needs': 'date', 'proposals': [], 'kept': [],
+                      'doc': {'kind': None, 'date': None, 'issuer': None, 'author': None, 'title': None}})); sys.exit(1)
+with open(os.path.join(os.environ['SLOW_MARKS'], name + '.pid'), 'w') as f: f.write(str(os.getpid()))
+time.sleep(120)
+`;
+const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+async function waitFor(what, ok, ms = 30_000) {
+  for (const end = Date.now() + ms; !ok();) { if (Date.now() > end) assert.fail(`${what} never happened`); await sleep(50); }
+}
+
+test('Cancel drops an upload, and stops a review still running', { skip }, async () => {
+  writeFileSync(readingPath, JSON.stringify(READING));
+  const r = await upload(rxPdf, 'cancelada.pdf');
+  assert.equal(r.status, 200, await r.clone().text());
+  const { id } = await r.json();
+  assert.ok(existsSync(join(UPLOADS, id)));
+  const c = await post(`/intake/document/cancel?id=${id}`, undefined);
+  assert.equal(c.status, 200, await c.clone().text());
+  assert.deepEqual(await c.json(), { cancelled: id });
+  assert.equal(existsSync(join(UPLOADS, id)), false);
+  assert.equal((await post(`/intake/document/cancel?id=${id}`, undefined)).status, 200);   // nothing left to drop
+  assert.equal((await post('/intake/document/cancel?id=nope', undefined)).status, 400);
+  assert.equal((await post(`/intake/document/cancel?id=${id}`, undefined, { Origin: 'https://example.com' })).status, 403);
+
+  const slow = join(tmp, 'slow-code'), marks = join(tmp, 'slow-marks');
+  cpSync(code, slow, { recursive: true }); writeFileSync(join(slow, 'loaders', 'read_document.py'), SLOW); mkdirSync(marks);
+  const s = await start(dbPath, { VAULT_PIPELINE: slow, SLOW_MARKS: marks });
+  const pidOf = name => { try { return Number(readFileSync(join(marks, name + '.pid'), 'utf8')); } catch { return 0; } };
+  // an upload reviewed again with its date: Cancel stops that review and drops the upload
+  const first = await upload(rxPdf, 'lenta.pdf', { base: s.intake });
+  assert.equal(first.status, 422, await first.clone().text());
+  const { id: slowId } = await first.json();
+  const again = post(`/intake/document/review?id=${slowId}&date=${DAY}`, undefined, {}, s.intake);
+  await waitFor('the second review', () => pidOf('lenta.pdf'));
+  const stop = await post(`/intake/document/cancel?id=${slowId}`, undefined, {}, s.intake);
+  assert.equal(stop.status, 200, await stop.clone().text());
+  assert.equal(alive(pidOf('lenta.pdf')), false, 'the review still runs');
+  assert.equal(existsSync(join(UPLOADS, slowId)), false);
+  assert.match((await (await again).json()).error, /Stopped/);
+  // a first reading the app stops waiting for (Cancel while it reads, the page closed): the review stops and its upload goes
+  const quit = new AbortController();
+  const asked = fetch(`${s.intake}/intake/document/review`, { method: 'POST', signal: quit.signal,
+    headers: { Origin: ORIGIN, 'Content-Type': 'application/pdf', 'X-File-Name': 'abandonada.pdf' }, body: await readFile(rxPdf) }).catch(() => null);
+  await waitFor('the first review', () => pidOf('abandonada.pdf'));
+  assert.equal(uploadsHolding('abandonada.pdf').length, 1);
+  quit.abort(); await asked;
+  await waitFor('the review to stop and its upload to go', () => !alive(pidOf('abandonada.pdf')) && !uploadsHolding('abandonada.pdf').length);
+});
+
+test('a photo goes through the type check and is read from the text recognised in it', { skip }, async () => {
+  // a PNG of the prescription, made with sips (through a JPEG, so that the page has no transparent background)
+  const jpg = join(tmp, 'receta-foto.jpg'), png = join(tmp, 'receta-foto.png');
+  execFileSync('sips', ['-s', 'format', 'jpeg', rxPdf, '--out', jpg], { stdio: 'ignore' });
+  execFileSync('sips', ['-s', 'format', 'png', jpg, '--out', png], { stdio: 'ignore' });
+  writeFileSync(readingPath, JSON.stringify({ available: true, reason: null, chunks: [{ ok: true, doc: { kind: 'lab report', date: DAY, title: 'Receta médica' },
+    proposals: [{ kind: 'order', test: 'Holter de 24 hrs', quote: 'Holter de 24 hrs' }] }] }));
+  assert.equal((await upload(png, 'foto.png', { type: 'image/jpeg' })).status, 400);   // its bytes are a PNG's
+  const r = await upload(png, 'foto de la receta.png', { type: 'image/png' });
+  assert.equal(r.status, 200, await r.clone().text());
+  const rev = await r.json();
+  assert.deepEqual([rev.name, rev.text_source, rev.pages, rev.dropped], ['foto de la receta.png', 'ocr', 1, 0]);
+  assert.deepEqual(rev.proposals.map(p => [p.kind, p.fields.test]), [['order', 'Holter de 24 hrs']]);
+  // the reader took it for a lab report: its values go to Labs from the report's PDF, and the review says so
+  assert.match(rev.note, /photo of a lab report.*PDF/);
+  assert.deepEqual(readdirSync(join(UPLOADS, rev.id)).sort(), ['foto de la receta.png', 'reading.json', 'review.json']);
 });
 
 test('no documents for a vault the pipeline does not rebuild', { skip }, async () => {

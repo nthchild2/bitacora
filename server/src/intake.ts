@@ -3,7 +3,7 @@
 // person's exports (exports.ts), and switches which vault the app shows (vaults.ts).
 // It is separate from the API server, which stays read-only. It binds to 127.0.0.1 and answers only the app's own pages.
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
-import { execFile } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -37,6 +37,8 @@ let adding = false; // one add at a time (a lab report, a document or an order c
 // remove the folder under the other), and the sweep leaves them alone
 let addingId: string | null = null;
 const reviewing = new Set<string>();
+// the review running for each upload being reviewed, so that a cancel (or the app going away) can stop it
+const reviews = new Map<string, ChildProcess>();
 
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -84,12 +86,13 @@ async function sweep() {
 }
 
 // runs one of the pipeline's commands (script is its path in the pipeline) with --json, on the file when there is one. The 10 minutes
-// cover a document read by Apple's model; past them the command is stopped (SIGTERM), undoes what it began and answers why
-function run(o: Pipeline, script: string, file: string | null, args: string[]): Promise<Result> {
+// cover a document read by Apple's model; past them the command is stopped (SIGTERM), undoes what it began and answers why. started is
+// given the child as it starts
+function run(o: Pipeline, script: string, file: string | null, args: string[], started?: (child: ChildProcess) => void): Promise<Result> {
   return new Promise(ok => {
     // the pipeline finds the person's record through VAULT_HOME; a VAULT_RECORD left in this server's environment would send the add
     // into another person's record and originals, so it is cleared. VAULT_READER (which reader reads a document) passes through
-    execFile('python3', ['-I', join(o.pipeline, script), ...(file ? [file] : []), '--json', ...args],
+    const child = execFile('python3', ['-I', join(o.pipeline, script), ...(file ? [file] : []), '--json', ...args],
       { env: { ...process.env, VAULT_HOME: o.vaultDir, VAULT_RECORD: '' }, timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 },
       (err, stdout, stderr) => {
         let json: Record<string, unknown> | null = null;
@@ -99,6 +102,16 @@ function run(o: Pipeline, script: string, file: string | null, args: string[]): 
         const tail = String(stderr || err?.message || '').trim().split('\n').slice(-3).join('\n');
         ok({ status: 500, body: { error: tail || `The ${script === LAB_SCRIPT ? 'lab report' : 'document'} command failed.` }, stdout });
       });
+    started?.(child);
+  });
+}
+
+// stops a review's command (SIGTERM: it removes its own temporary files and answers why) and waits for it to end
+function stop(child: ChildProcess): Promise<void> {
+  return new Promise(done => {
+    if (child.exitCode !== null || child.signalCode !== null) return done();
+    child.once('close', () => done());
+    child.kill('SIGTERM');
   });
 }
 
@@ -158,6 +171,8 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
   if (date !== null && !DATE.test(date)) { req.resume(); return send(res, 400, { error: 'The date must be YYYY-MM-DD.' }); }
   const body = await readBody(req);
   if (!body) return send(res, 413, { error: 'The file is over 20 MB.' });
+  // the vault is being rebuilt while anything is added: a comparison with it now could find it half built
+  if (adding) return send(res, 409, { error: BUSY });
   let id: string, dir: string, file: string;
   if (again !== null) {
     if (body.length) return send(res, 400, { error: 'Send a file, or the id of one sent before, not both.' });
@@ -178,8 +193,14 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
     await writeFile(file, body);
     reviewing.add(id);
   }
+  // the app going away before the answer (Cancel during the first reading, the page closed) stops the review: a new upload then leaves
+  // nothing behind (an upload reviewed again stays, for the app to cancel by its id)
+  let child: ChildProcess | null = null;
+  const gone = () => { if (!res.writableEnded && child) void stop(child); };
+  res.on('close', gone);
   try {
-    const r = await run(o, DOC_SCRIPT, file, ['--review', '--reading', join(dir, 'reading.json'), ...(date ? ['--date', date] : [])]);
+    const r = await run(o, DOC_SCRIPT, file, ['--review', '--reading', join(dir, 'reading.json'), ...(date ? ['--date', date] : [])],
+      c => { child = c; reviews.set(id, c); });
     const answer = join(dir, 'review.json');
     // a lab report goes to Labs, which takes the file again: nothing is kept here
     if (r.status === 200 && r.body.lab === true) { await rm(dir, { recursive: true, force: true }); return send(res, 200, r.body); }
@@ -196,7 +217,20 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
     // can go on from there (the app keeps that review on screen)
     if (again === null) await rm(dir, { recursive: true, force: true });
     send(res, r.status, r.body);
-  } finally { reviewing.delete(id); }
+  } finally { reviewing.delete(id); reviews.delete(id); res.off('close', gone); }
+}
+
+// drops a document upload nobody will add (the app's Cancel, or the panel closed): a review running for it is stopped first, then its
+// folder goes. An upload being added is refused; one unknown or gone already leaves nothing to do
+async function cancelDocument(req: IncomingMessage, res: ServerResponse, url: URL) {
+  req.resume();
+  const id = url.searchParams.get('id') ?? '';
+  if (!ID.test(id)) return send(res, 400, { error: 'Send ?id= of an upload.' });
+  if (id === addingId) return send(res, 409, { error: BUSY });
+  const child = reviews.get(id);
+  if (child) await stop(child);
+  await rm(join(UPLOADS, id), { recursive: true, force: true });
+  send(res, 200, { cancelled: id });
 }
 
 // adds a reviewed document with the person's choices ({ doc, choices }, as the pipeline takes them); the vault is rebuilt
@@ -267,6 +301,7 @@ export function startIntake(o: { pipeline: string; vaults: Vaults; port: number 
         if (typeof t === 'string') { req.resume(); return send(res, 409, { error: t }); }
         return handle(t, req, res, url);
       }
+      if (p === '/intake/document/cancel') return cancelDocument(req, res, url);
       if (p === '/intake/exports/file') return addFile({ pipeline: o.pipeline, uploads: UPLOADS }, req, url).then(answer(res));
       if (p === '/intake/exports/remove') return removeFile({ uploads: UPLOADS }, await json(req)).then(answer(res));
       if (p === '/intake/exports/build') return build({ pipeline: o.pipeline, uploads: UPLOADS }, await json(req)).then(answer(res));
