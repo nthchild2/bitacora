@@ -143,6 +143,11 @@ test('a document is reviewed, added, and its order cleared', { skip }, async () 
   assert.deepEqual(rev.proposals.map(p => [p.kind, p.compare]), [['medication', 'upgrades'], ['procedure', 'upgrades'], ['order', 'new']]);
   // the upload waits for the add in its own folder, with the reading and the review
   assert.deepEqual(readdirSync(join(UPLOADS, rev.id)).sort(), ['reading.json', 'receta.pdf', 'review.json']);
+  // reviewing it again as of a date that isn't one fails, and leaves the upload and its review as they were: the add below still works
+  const bad = await post(`/intake/document/review?id=${rev.id}&date=2026-13-40`, undefined);
+  assert.equal(bad.status, 422, await bad.clone().text());
+  assert.match((await bad.json()).error, /YYYY-MM-DD/);
+  assert.deepEqual(readdirSync(join(UPLOADS, rev.id)).sort(), ['reading.json', 'receta.pdf', 'review.json']);
   const add = await asJson('/intake/document/add', { id: rev.id, doc: rev.doc, choices: rev.proposals.map(p => ({ n: p.n, take: true })) });
   assert.equal(add.status, 200, await add.clone().text());
   assert.deepEqual(await add.json(), { added: 3, file: 'receta.pdf' });
@@ -198,6 +203,10 @@ test('a document without a date is kept until one is chosen', { skip }, async ()
   assert.deepEqual(readdirSync(join(UPLOADS, j.id)).sort(), ['reading.json', 'sin fecha.pdf']);
   // the same upload, reviewed again with the date chosen; the saved reading is used, so the reader isn't asked again
   writeFileSync(readingPath, JSON.stringify({ available: false, reason: 'not asked again', chunks: [] }));
+  // (a failed try first, with a date that isn't one: the upload waits on)
+  const wrong = await post(`/intake/document/review?id=${j.id}&date=2026-13-40`, undefined);
+  assert.equal(wrong.status, 422, await wrong.clone().text());
+  assert.deepEqual(readdirSync(join(UPLOADS, j.id)).sort(), ['reading.json', 'sin fecha.pdf']);
   const second = await post(`/intake/document/review?id=${j.id}&date=${DAY}`, undefined);
   assert.equal(second.status, 200, await second.clone().text());
   const rev = await second.json();

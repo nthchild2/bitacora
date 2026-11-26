@@ -187,10 +187,14 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
       try { await writeFile(answer, r.stdout); } catch (e) { if (missing(e)) return send(res, 404, { error: GONE }); throw e; }
       return send(res, 200, { id, ...r.body });
     }
-    await rm(answer, { force: true });
-    // a document that gives no date waits for one, with what was read; any other failure leaves nothing behind
-    if (r.body.needs === 'date') return (await exists(dir)) ? send(res, r.status, { id, ...r.body }) : send(res, 404, { error: GONE });
-    await rm(dir, { recursive: true, force: true });
+    // a document that gives no date waits for one, with what was read (and no review to add from)
+    if (r.body.needs === 'date') {
+      await rm(answer, { force: true });
+      return (await exists(dir)) ? send(res, r.status, { id, ...r.body }) : send(res, 404, { error: GONE });
+    }
+    // any other failure: a new file leaves nothing behind; an upload reviewed again stays as it was, with its last review, so the person
+    // can go on from there (the app keeps that review on screen)
+    if (again === null) await rm(dir, { recursive: true, force: true });
     send(res, r.status, r.body);
   } finally { reviewing.delete(id); }
 }
