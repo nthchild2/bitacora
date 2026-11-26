@@ -1,6 +1,6 @@
 # Tell us about you: the guided flow — design
 
-Draft, 26 November 2026. Plan step 6.3: the guided flow for what only the person knows. Read by a builder check. Its five questions are settled in the text, each marked as my call.
+Approved 26 November 2026. Plan step 6.3: the guided flow for what only the person knows. Read by a builder check. Its five questions are settled in the text, each marked as my call.
 
 ## Intent
 
