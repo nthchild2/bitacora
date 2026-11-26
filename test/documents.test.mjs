@@ -253,9 +253,13 @@ test('a document without a date is kept until one is chosen', { skip }, async ()
   const meds = await get('/api/medications');
   assert.deepEqual(meds.documents.filter(d => d.file === 'sin fecha.pdf'), []);
   assert.ok(meds.documents.some(d => d.file === 'receta.pdf'));
-  const iron = (await get('/api/summary')).conditions.find(c => c.name === 'Iron deficiency');
+  const { conditions } = await get('/api/summary');
+  const iron = conditions.find(c => c.name === 'Iron deficiency');
   assert.equal(iron.state, 'past');
   assert.deepEqual(iron.documents.filter(d => d.file === 'sin fecha.pdf'), []);
+  // a line taken is evidence: receta.pdf (titled "Receta médica") names her hypothyroidism's levothyroxine only in what it added
+  const thyroid = conditions.find(c => c.name === 'Subclinical hypothyroidism');
+  assert.deepEqual(thyroid.documents.filter(d => d.file === 'receta.pdf').map(d => d.title), ['Receta médica']);
   const doc = await get(`/api/doc?file=${encodeURIComponent('sin fecha.pdf')}`);
   assert.deepEqual(doc.facts.filter(f => f.type === 'medication').map(f => JSON.parse(f.fields).left_out), [true]);
 });
