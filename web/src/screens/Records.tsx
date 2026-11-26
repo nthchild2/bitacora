@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, go, PageHead, Segmented, useApi, type Route } from 'vault-kit/ui';
 import type { Order, Overview, ToSettle } from '../lib/api';
+import { AddDocument } from '../components/AddDocument';
 import { DocLink, openDoc } from '../components/DocPanel';
 import { Sources } from './Sources';
 
@@ -38,6 +39,7 @@ export function Records({ route }: { route: Route; overview: Overview }) {
     <div className="page">
       <PageHead title="Documents">
         <Segmented label="Section" value={tab} options={[['documents', 'Documents'], ['studies', 'Studies'], ['appointments', 'Appointments'], ['insurance', 'Insurance'], ['notes', 'Your notes'], ['sources', 'Sources']]} onChange={k => go('/records', { tab: k === 'documents' ? undefined : k }, true)} />
+        <AddDocument />
       </PageHead>
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
       {tab === 'studies' && <Studies />}

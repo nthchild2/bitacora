@@ -768,6 +768,39 @@ a.im-study { color: inherit; text-decoration: none; }
 .addlab-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .addlab-actions .chipbtn:disabled { opacity: 0.35; cursor: default; }
 
+/* Add a document (Documents): the review groups what the document would add; it shares the panel, date and actions of Add a lab report */
+.adddoc { width: min(680px, calc(100vw - 32px)); }
+.adddoc :where(fieldset) { border: 0; padding: 0; margin: 0; min-width: 0; }
+.adddoc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0; font-size: 13px; color: var(--text-2); }
+.adddoc-meta input { font: inherit; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--fill); background: var(--surface); color: var(--text); }
+.adddoc-edit { border: 0; padding: 0 2px; background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--brand-text); cursor: pointer; }
+.adddoc-edit[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
+.adddoc-edit:disabled { opacity: 0.4; cursor: default; }
+.adddoc-list { display: grid; gap: 2px; font-size: 13px; margin: 8px 0 12px; }
+.adddoc-group h3 { margin: 12px 0 4px; font-size: 12px; font-weight: 650; color: var(--text-3); }
+.adddoc-group:first-child h3 { margin-top: 4px; }
+.adddoc-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 6px 8px; border-radius: 6px; background: var(--fill); }
+.adddoc-row + .adddoc-row { margin-top: 2px; }
+.adddoc-row > input[type="checkbox"] { margin: 2px 0 0; }
+.adddoc-row.off .adddoc-says, .adddoc-row.off small { opacity: 0.5; }
+.adddoc-says { overflow-wrap: anywhere; }
+.adddoc-row > small, .adddoc-row > em, .adddoc-row > div { grid-column: 2 / -1; }
+.adddoc-row > small { font-size: 11px; color: var(--text-3); overflow-wrap: anywhere; }
+.adddoc-row > em { font-style: normal; font-size: 11px; color: var(--ink); font-weight: 600; }
+.adddoc-row > em.calm { color: var(--text-3); font-weight: 400; }
+.adddoc-settle { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+.adddoc-settle label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.adddoc-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 10px; margin: 6px 0; }
+.adddoc-fields label { display: grid; gap: 2px; font-size: 11px; color: var(--text-3); }
+.adddoc-fields input, .adddoc-fields select { font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); min-width: 0; }
+.adddoc-kept { margin-bottom: 12px; }
+.adddoc-kept summary { list-style: none; cursor: pointer; }
+.adddoc-kept summary::-webkit-details-marker { display: none; }
+.adddoc-kept summary i { display: inline-block; font-style: normal; transition: transform 0.15s; }
+.adddoc-kept[open] summary i { transform: rotate(90deg); }
+.adddoc-kept ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.adddoc-kept li small { color: var(--text-3); }
+
 /* Vaults: the vaults this app can show, and starting one from exports */
 .vault-list { display: grid; gap: 4px; }
 .vault-list > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: var(--fill); }
