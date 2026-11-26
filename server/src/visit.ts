@@ -2,6 +2,7 @@
 import type { Vault } from 'vault-kit/server';
 import { profile, summary, runningSince } from './profile.ts';
 import { labsOutOfRange } from './insights.ts';
+import { attention } from './attention.ts';
 
 type Row = Record<string, any>;
 const all = (db: Vault['db'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
@@ -23,7 +24,7 @@ export function visit(v: Vault) {
   }
   const lists: Record<string, string[]> = {};
   if (v.has('reported_lists')) for (const r of all(v.db, 'SELECT kind, text FROM reported_lists ORDER BY kind, position')) (lists[r.kind] ??= []).push(r.text);
-  const followups = !v.has('followups') ? [] : all(v.db, "SELECT level, title, found, gap, ask, date, source_file AS file, reported FROM followups ORDER BY CASE level WHEN 'priority' THEN 0 WHEN 'follow' THEN 1 ELSE 2 END, rowid");
+  const followups = attention(v).notes;
   const studies = !v.has('studies') ? [] : all(v.db, 'SELECT date, type, name, result, source_file AS file FROM studies WHERE date >= ? ORDER BY date DESC', new Date(Date.parse(latest) - 730 * 864e5).toISOString().slice(0, 10));
   return { today: latest, facts: p.facts, surgeries: p.surgeries, careTeam: p.careTeam, conditions: s.conditions.map(c => ({ name: c.name, since: c.since, status: c.status, state: c.state, basis: c.basis })), current: s.current,
     changes, labs: labsOutOfRange(v), followups, symptoms, lists, studies };

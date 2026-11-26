@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { ago, fmtDate, fmtMonth, fmtNum, go, PageHead, useApi, type Route } from 'vault-kit/ui';
+import { AttentionNote } from '../components/AttentionNote';
 import { BasisMark } from '../components/Basis';
 import { DocLink } from '../components/DocPanel';
+import type { AttentionNote as Note } from '../lib/api';
 import { fmtSince, type Basis, type Clinician, type CurrentMed, type Fact, type Surgery } from '../lib/profile';
 
 interface VisitData {
@@ -8,7 +11,7 @@ interface VisitData {
   conditions: { name: string; since: string | null; status: string | null; state: 'active' | 'watch' | 'past'; basis: Basis }[]; current: CurrentMed[];
   changes: { date: string; what: string; name: string; approx: boolean; reported: boolean }[];
   labs: { id: string; label: string; unit: string; decimals: number; date: string; value: number; ref_low: number | null; ref_high: number | null; flag: string; file: string | null }[];
-  followups: { level: string; title: string; found: string | null; gap: string | null; ask: string | null; date: string | null; file: string | null; reported: number }[];
+  followups: Note[];
   symptoms: { area: string; context: string | null; note: string | null; items: string[] }[];
   lists: Record<string, string[]>;
   studies: { date: string; type: string; name: string; result: string | null; file: string | null }[];
@@ -19,6 +22,7 @@ const range = (lo: number | null, hi: number | null, d: number) => (lo != null &
 
 export function Visit({ route }: { route: Route }) {
   const { data } = useApi<VisitData>('/api/visit');
+  const [shut, setShut] = useState<Set<number>>(new Set()); // notes start open: the page is meant to be printed
   const hidden = new Set((route.q.get('hide') ?? '').split(',').filter(Boolean));
   const toggle = (k: string) => { const next = new Set(hidden); if (next.has(k)) next.delete(k); else next.add(k); go('/visit', { hide: [...next].join(',') }, true); };
   if (!data) return <><PageHead title="Visit prep" /><p className="muted">Loading…</p></>;
@@ -93,14 +97,7 @@ export function Visit({ route }: { route: Route }) {
           </table></div>
         </Section>
         <Section k="followups" wide>
-          {data.followups.map((f, i) => (
-            <div key={i} className="vp-follow">
-              <div><b style={{ fontWeight: 650 }}>{f.title}</b> {f.level === 'priority' && <span className="pill priority">First</span>}{f.date && <span className="small muted"> · {f.date}</span>}</div>
-              {f.found && <div>{f.found}</div>}
-              {f.gap && <div style={{ color: 'var(--ink-2)' }}>{f.gap}</div>}
-              {f.ask && <div className="vp-ask">{f.ask}</div>}
-            </div>
-          ))}
+          {data.followups.map((f, i) => <AttentionNote key={i} note={f} open={!shut.has(i)} onToggle={() => setShut(new Set(shut.has(i) ? [...shut].filter(x => x !== i) : [...shut, i]))} />)}
         </Section>
         <Section k="symptoms" wide>
           <div className="vp-sym">{data.symptoms.map(s => (
