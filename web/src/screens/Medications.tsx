@@ -28,7 +28,8 @@ const norm = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[µμ]
 const withDose = (x: Rx) => {
   const dose = x.dose?.trim() ?? '', often = x.howOften?.trim() ?? '';
   const name = norm(x.name), d = norm(dose);
-  const inName = !!d && name.endsWith(d) && !/[a-z0-9]/.test(name.slice(0, name.length - d.length).slice(-1));
+  // the name ends with the dose as a whole word: "Clonazepam 0.5 mg" doesn't end with "5 mg", the digit before it being "0."
+  const inName = !!d && name.endsWith(d) && !/[a-z0-9.,]/.test(name.slice(0, name.length - d.length).slice(-1));
   const text = [inName ? '' : dose, often].filter(Boolean).join(', ');
   return text ? `${x.name} · ${text}` : x.name;
 };

@@ -158,6 +158,9 @@ test('a document is reviewed, added, and its order cleared', { skip }, async () 
   const levo = meds.treatments.find(t => t.name === 'Levothyroxine 25 µg');
   assert.deepEqual([levo.dose, levo.howOften], ['25 µg', 'cada 24 h']);
   assert.ok(meds.treatments.every(t => 'dose' in t && 'howOften' in t));
+  // Medications › In documents names the medicine and how often as the document gave them (a document added to the record keeps them as
+  // name and how_often; a hand extract as drug and frequency)
+  assert.deepEqual(meds.documents.filter(d => d.file === 'receta.pdf').map(d => [d.drug, d.dose, d.frequency]), [['Levotiroxina', '25 µg', 'cada 24 h']]);
   const st = await get('/api/studies');
   assert.deepEqual(st.orders.map(o => [o.test, o.state]), [['Holter de 24 hrs', 'open']]);
   assert.deepEqual(st.orders[0], { test: 'Holter de 24 hrs', by: null, date: DAY, file: 'receta.pdf', state: 'open', registeredBy: null, registeredOn: null });
