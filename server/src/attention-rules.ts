@@ -7,6 +7,8 @@ export interface LabTest { id: string; label: string; group: string; unit: strin
 export interface NoteLine {
   id: string; label: string; unit: string; decimals: number; kind: 'out' | 'back'; level: Level; date: string; value: number;
   dir: 'high' | 'low' | null; limit: number | null; streak: number; distance: number | null; months: number | null; outs: number; index: boolean;
+  /** First result with no printed range after the latest ranged one: the test was rechecked, but that result can't be judged. */
+  unranged_since: string | null;
 }
 export interface CalcNote { kind: 'calculated'; level: Level; group: string; title: string; date: string; lines: NoteLine[] }
 export interface Decision { id: string; label: string; date: string | null; value: number | null; streak: number; distance: number | null; level: Level | null; skipped: string | null }
@@ -14,8 +16,9 @@ export interface Decision { id: string; label: string; date: string | null; valu
 const DAY = 864e5;
 const RANK: Record<Level, number> = { priority: 0, follow: 1, track: 2 };
 const days = (from: string, to: string) => (Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / DAY;
-const ranged = (p: LabPoint) => p.ref_low != null || p.ref_high != null || p.flag === 'high' || p.flag === 'low';
-/** Which way a result is out of range: its flag says; with any other flag it is in range. */
+/** A result that can be judged: flagged high or low, or unflagged with a printed range. Any other flag ("abnormal", "positive"...) is never judged. */
+const ranged = (p: LabPoint) => p.flag === 'high' || p.flag === 'low' || (p.flag == null && (p.ref_low != null || p.ref_high != null));
+/** Which way a judged result is out of range: its flag says; with no flag it is in range. */
 const direction = (p: LabPoint): 'high' | 'low' | null => (p.flag === 'high' || p.flag === 'low' ? p.flag : null);
 
 function judge(test: LabTest, today: string, newest: Map<string, string>): { line: NoteLine | null; decision: Decision } {
@@ -30,7 +33,8 @@ function judge(test: LabTest, today: string, newest: Map<string, string>): { lin
   if (test.inputs.some(i => (newest.get(i) ?? '') > last.date)) return skip('an input is newer');
 
   const dirs = pts.map(direction), outs = dirs.filter(Boolean).length, index = test.inputs.length > 0;
-  const base = { id: test.id, label: test.label, unit: test.unit, decimals: test.decimals, date: last.date, value: last.value, index, outs };
+  const unranged_since = test.points.filter(p => !ranged(p) && p.date > last.date).reduce<string | null>((m, p) => (m == null || p.date < m ? p.date : m), null);
+  const base = { id: test.id, label: test.label, unit: test.unit, decimals: test.decimals, date: last.date, value: last.value, index, outs, unranged_since };
   const dir = dirs[dirs.length - 1];
   if (dir) {
     let streak = 0;
@@ -38,7 +42,7 @@ function judge(test: LabTest, today: string, newest: Map<string, string>): { lin
     const limit = dir === 'high' ? last.ref_high : last.ref_low;
     const distance = limit == null ? null : limit === 0 ? 0 : Math.abs(last.value - limit) / Math.abs(limit);
     const level: Level = streak >= 2 && distance != null && distance >= 0.25 - 1e-9 ? 'priority' : 'follow';
-    const age = days(last.date, today);
+    const age = days(unranged_since ?? last.date, today);
     const months = age > 365 ? Math.floor(age / 30.4375) : null;
     return { line: { ...base, kind: 'out', level, dir, limit, streak, distance, months }, decision: { ...decision, streak, distance, level } };
   }
