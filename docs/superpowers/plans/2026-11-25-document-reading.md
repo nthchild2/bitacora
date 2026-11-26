@@ -364,6 +364,8 @@ git commit -m "Match medicine, condition and procedure names across languages"
 }
 ```
 
+- *Note (after Task 13):* `text` was removed from the reader's output on purpose. It repeated the quote and doubled each answer, so long parts ran past the time limit; `read_document.py` uses the quote when `text` is missing. Don't add it back to a reader swapped in later.
+
 - **The prompt** is the builder's call. It must say:
   - Spanish or English medical text, written for the person.
   - Only what the text states.
