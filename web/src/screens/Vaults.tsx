@@ -4,7 +4,7 @@ import { fmtDate, PageHead } from 'vault-kit/ui';
 // The vaults this app can show, and starting a new one from a person's exports: each file is uploaded and checked on its own, then the
 // pipeline's intake builds the vault in its own folder while this page follows it. Everything goes through the local intake helper.
 export interface VaultInfo { id: string; name: string; path: string; own: boolean; built: string | null; read: string[] }
-interface ExportFile { name: string; kind: 'apple' | 'cpap' | 'fit'; label: string; bytes: number }
+interface ExportFile { name: string; kind: 'apple' | 'cpap' | 'cpap_earlier' | 'fit'; label: string; bytes: number }
 interface Job {
   id: string; name: string; state: 'running' | 'done' | 'failed' | 'none'; step: number; steps: number; now: string | null; log: string[];
   result: { id: string; name: string; read: string[]; left_out: string[]; home_time_zone: string } | null; error: string | null; needs: 'tz' | null;
@@ -153,7 +153,7 @@ function NewVault({ onBuilt }: { onBuilt: () => void }) {
         <p className="muted">Give the files as the apps hand them over. Each is checked as it arrives, and kept in the new vault’s folder as given.</p>
         <ul className="muted small vault-kinds">
           <li><b>Apple Health</b>: in the Health app, your picture › Export All Health Data. The zip it makes (export.zip).</li>
-          <li><b>A ResMed CPAP card</b>: copy the SD card to a folder and zip it.</li>
+          <li><b>A ResMed CPAP card</b>: copy the SD card to a folder and zip it. The card keeps about 13 months of nightly summaries, so add older copies of the card, or of its STR.edf file, to keep the nights before that.</li>
           <li><b>Google Fit</b>: the zip Google Takeout makes, with Fit chosen.</li>
         </ul>
         <div className={`vault-drop${over ? ' over' : ''}`} onClick={() => input.current?.click()}

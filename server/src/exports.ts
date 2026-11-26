@@ -17,7 +17,9 @@ const ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2}$|^UTC$/;
 /** The steps intake.py runs, as its --json mode names them on stderr ("Running <script>"). */
 const STEPS = 8;
 
-export interface ExportFile { name: string; kind: 'apple' | 'cpap' | 'fit'; label: string; bytes: number }
+export interface ExportFile { name: string; kind: 'apple' | 'cpap' | 'cpap_earlier' | 'fit'; label: string; bytes: number }
+/** Kinds of which a vault takes one: intake reads several CPAP cards (the newest is read, the others fill older nights) and copies. */
+const ONE_OF = ['apple', 'fit'];
 export interface Job {
   id: string; name: string; folder: string; state: 'running' | 'done' | 'failed'; started: string; ended: string | null;
   step: number; steps: number; now: string | null; log: string[];
@@ -76,7 +78,7 @@ export async function addFile(o: { pipeline: string; uploads: string }, req: Inc
     return { status: 422, body: { error: `${name}: ${seen?.reason ?? 'could not be read'}.` } };
   }
   const others = await listBatch(o.uploads, batch);
-  const twin = others.find(f => f.kind === seen.kind);
+  const twin = ONE_OF.includes(seen.kind) ? others.find(f => f.kind === seen.kind) : undefined;
   if (twin) { await rm(file, { force: true }); return { status: 409, body: { error: `${name} is another ${seen.label}; ${twin.name} is already here. Remove it first to use this one.` } }; }
   const kept: ExportFile = { name, kind: seen.kind, label: seen.label ?? seen.kind, bytes: n };
   await mkdir(join(dir, '.meta'), { recursive: true });

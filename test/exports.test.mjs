@@ -90,6 +90,11 @@ test('a card alone asks for a time zone, and leaves no vault behind', { skip }, 
   assert.equal(r.status, 200, await r.clone().text());
   const { batch, file } = await r.json();
   assert.deepEqual([file.kind, file.label], ['cpap', 'CPAP card']);
+  // a second card and older summary copies join it: intake reads the newest card and fills older nights from the rest
+  const second = await upload(zip(join(tmp, 'card2.zip'), { 'SD/STR.edf': 'x', 'SD/DATALOG/20250101/a_PLD.edf': 'x' }), batch);
+  assert.equal(second.status, 200, await second.clone().text());
+  const copies = await upload(zip(join(tmp, 'copies.zip'), { 'cpap-earlier/STR-2025-06-01.edf': 'x' }), batch);
+  assert.equal(copies.status, 422, 'a copy whose header cannot be read is refused');
   assert.equal((await asJson('/intake/exports/build', { batch, name: 'Card only' })).status, 202);
   const s = await settle();
   assert.equal(s.state, 'failed');
