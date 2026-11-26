@@ -8,6 +8,8 @@ import { groupColor } from '../lib/groups';
 interface Rx {
   name: string; group: string | null; kind: 'span' | 'point' | 'undated'; start: string | null; end: string | null;
   startUnknown: boolean; startApprox: boolean; endApprox: boolean; basis: Basis; note: string | null; current: boolean;
+  /** from a document added to the record; null for a course without one */
+  dose: string | null; howOften: string | null;
 }
 interface Equipment { name: string; detail: string | null; basis: Basis; first?: string | null; last?: string | null; items?: number | null; unit?: string | null }
 type Effect = 'better' | 'worse' | 'mixed' | 'unclear' | 'none';
@@ -20,6 +22,17 @@ const RANGES: [string, string, number | null][] = [['all', 'All', null], ['5y', 
 const GLYPH: Record<Effect, string> = { better: '▲', worse: '▼', mixed: '±', unclear: '?', none: '–' };
 const WORD: Record<Effect, string> = { better: 'Better', worse: 'Worse', mixed: 'Mixed', unclear: 'Unclear', none: 'No change' };
 
+/** Dose text compared loosely: spacing, case and the micro sign. */
+const norm = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[µμ]/g, 'u').replace(/\bmcg\b/g, 'ug').trim();
+/** The course's name, then its dose and how often when a document gave them, leaving out a dose the name already ends with. */
+const withDose = (x: Rx) => {
+  const dose = x.dose?.trim() ?? '', often = x.howOften?.trim() ?? '';
+  const name = norm(x.name), d = norm(dose);
+  // the name ends with the dose as a whole word: "Clonazepam 0.5 mg" doesn't end with "5 mg", the digit before it being "0."
+  const inName = !!d && name.endsWith(d) && !/[a-z0-9.,]/.test(name.slice(0, name.length - d.length).slice(-1));
+  const text = [inName ? '' : dose, often].filter(Boolean).join(', ');
+  return text ? `${x.name} · ${text}` : x.name;
+};
 const ongoing = (x: Rx) => x.kind === 'span' && (x.current || !x.end);
 const startText = (x: Rx) => (x.startUnknown ? `by ${fmtMonth(x.start!)}` : x.startApprox ? `about ${fmtMonth(x.start!)}` : fmtDate(x.start!));
 const endText = (x: Rx) => (ongoing(x) ? 'now' : x.endApprox ? `about ${fmtMonth(x.end!)}` : fmtDate(x.end!));
@@ -73,7 +86,7 @@ export function Medications({ route }: { route: Route }) {
             {current.map(m => (
               <div key={m.name} className="rx-nowrow" style={tint(groupColor(m.group))}>
                 <i aria-hidden />
-                <span className="rx-nowname"><b title={m.name}>{m.name}</b>{m.group && <small>{m.group}</small>}</span>
+                <span className="rx-nowname"><b title={withDose(m)}>{withDose(m)}</b>{m.group && <small>{m.group}</small>}</span>
                 <span className="rx-nowsince">since {m.startApprox ? `about ${fmtMonth(m.start!)}` : fmtDate(m.start!)}<small>{duration(m, data.today)}</small></span>
                 <BasisMark b={m.basis} />
               </div>
@@ -142,7 +155,7 @@ function Undated({ x, fx }: { x: Rx; fx: EffectRow[] }) {
     <div className="rx-undated">
       <button className="rx-undhead" onClick={() => more && setOpen(o => !o)} aria-expanded={more ? open : undefined} style={{ cursor: more ? 'pointer' : 'default' }}>
         <span className="cond-caret" aria-hidden>{more ? (open ? '▾' : '▸') : ''}</span>
-        <b>{x.name}</b>
+        <b>{withDose(x)}</b>
         <span>{n > 0 && `${n} effect${n === 1 ? '' : 's'}`}</span>
         <BasisMark b={x.basis} />
       </button>
@@ -253,7 +266,7 @@ function History({ data, route }: { data: MedsData; route: Route }) {
             <tbody>
               {[...data.treatments].sort((a, b) => (b.start ?? '').localeCompare(a.start ?? '')).map(x => (
                 <tr key={key(x)}>
-                  <td><b>{x.name}</b>{x.note && <span className="small" style={{ display: 'block', color: 'var(--text-2)', maxWidth: 620 }}>{x.note}</span>}</td>
+                  <td><b>{withDose(x)}</b>{x.note && <span className="small" style={{ display: 'block', color: 'var(--text-2)', maxWidth: 620 }}>{x.note}</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{x.group && <span className="rowlabel"><i className="swatch" style={{ background: groupColor(x.group) }} />{x.group}</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{x.kind === 'undated' ? 'Unknown' : x.kind === 'point' ? fmtDate(x.start!) : startText(x)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{x.kind === 'span' ? endText(x) : ''}</td>

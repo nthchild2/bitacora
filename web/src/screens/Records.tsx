@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, go, PageHead, Segmented, useApi, type Route } from 'vault-kit/ui';
-import type { Overview } from '../lib/api';
+import type { Order, Overview, ToSettle } from '../lib/api';
+import { AddDocument } from '../components/AddDocument';
+import { post } from '../lib/intake';
 import { DocLink, openDoc } from '../components/DocPanel';
 import { Sources } from './Sources';
 
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
-interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
+interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null; settle: ToSettle[] }
 interface Note { file: string; chars: number; text: string | null }
 interface Check { topic: string; history: string; record: string; kind: string }
 const COUNTED: Record<string, string> = { conflict: 'differ', partial: 'agree in part', filled: 'gaps filled', missing: 'not in your history' };
 const CHECK: Record<string, [string, string]> = { conflict: ['pill low', 'Differs'], partial: ['pill follow', 'Partly agrees'], filled: ['pill ok', 'Gap filled'], missing: ['pill high', 'Not in your history'] };
 interface StudyRow { date: string; type: string; name: string; result: string | null; source_file: string | null; state: string | null }
-interface StudiesData { studies: StudyRow[]; loose: { kind: string; path: string; title: string; note: string | null }[] }
+interface StudiesData { studies: StudyRow[]; loose: { kind: string; path: string; title: string; note: string | null }[]; orders: Order[] }
 type Tab = 'documents' | 'studies' | 'appointments' | 'insurance' | 'notes' | 'sources';
 const TABS: Tab[] = ['documents', 'studies', 'appointments', 'insurance', 'notes', 'sources'];
 interface Appt { date: string; time: string | null; who: string; what: string | null; place: string | null; status: string; basis: string | null; source: string }
@@ -38,6 +40,7 @@ export function Records({ route }: { route: Route; overview: Overview }) {
     <div className="page">
       <PageHead title="Documents">
         <Segmented label="Section" value={tab} options={[['documents', 'Documents'], ['studies', 'Studies'], ['appointments', 'Appointments'], ['insurance', 'Insurance'], ['notes', 'Your notes'], ['sources', 'Sources']]} onChange={k => go('/records', { tab: k === 'documents' ? undefined : k }, true)} />
+        <AddDocument />
       </PageHead>
       {tab === 'documents' && <Documents q0={route.q.get('q') ?? ''} />}
       {tab === 'studies' && <Studies />}
@@ -76,6 +79,16 @@ function Documents({ q0 }: { q0: string }) {
   else for (const d of rows) { const y = yearOf(d); if (groups[groups.length - 1]?.[0] === y) groups[groups.length - 1][1].push(d); else groups.push([y, [d]]); }
   return (
     <>
+      {data.settle.length > 0 && (
+        <section className="surface">
+          <header><h2>To settle</h2><span>{data.settle.length}</span></header>
+          <ul className="small" style={{ margin: 0, paddingLeft: 20 }}>
+            {data.settle.map((x, i) => (
+              <li key={i}>{x.topic}: your record says {x.onFile ?? 'nothing'}, <DocLink file={x.file}>{x.file.split('/').pop()}</DocLink> says {x.document ?? 'nothing'}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="surface dc-top">
         <input className="textfield dc-search" type="search" placeholder="Search the text of every document" value={q} onChange={e => setQ(e.target.value)} aria-label="Search documents" />
         <div className="dc-years" role="group" aria-label="Year">
@@ -123,7 +136,7 @@ function Documents({ q0 }: { q0: string }) {
 function Studies() {
   const { data } = useApi<StudiesData>('/api/studies');
   if (!data) return <p className="muted">Loading…</p>;
-  if (!data.studies.length && !data.loose.length) return <section className="surface empty">No studies in this record.</section>;
+  if (!data.studies.length && !data.loose.length) return data.orders?.length ? <Orders orders={data.orders} /> : <section className="surface empty">No studies in this record.</section>;
   const types = [...new Set(data.studies.map(s => s.type))];
   // a loose picture goes under its own kind of study when that kind is listed, and at the end otherwise
   const kindOf = (k: string) => types.find(t => t.toLowerCase().replace(/[^a-z]/g, '') === k.toLowerCase().replace(/[^a-z]/g, ''));
@@ -136,6 +149,7 @@ function Studies() {
     </div>
   );
   return (
+    <>
     <section className="surface">
       <header><h2>Every imaging and specialist study</h2><span>{data.studies.length}</span></header>
       {types.map(type => {
@@ -156,6 +170,72 @@ function Studies() {
       })}
       {stray.length > 0 && <div className="im-type"><h3>Other pictures · {stray.length}</h3>{stray.map(x => <Loose key={x.path} x={x} />)}</div>}
     </section>
+    <Orders orders={data.orders ?? []} />
+    </>
+  );
+}
+
+const sameOrder = (a: Order, b: Order) => a.test === b.test && a.date === b.date;
+/** What was ordered and has no result yet, with a way to clear an order that will never be done; settled ones sit below, collapsed. */
+function Orders({ orders }: { orders: Order[] }) {
+  const [busy, setBusy] = useState<Order | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = useRef(0);
+  useEffect(() => () => { run.current++; }, []);
+  if (!orders.length) return null;
+  const open = orders.filter(o => o.state === 'open');
+  const closed = orders.filter(o => o.state !== 'open');
+  async function clear(o: Order) {
+    const me = ++run.current;
+    setBusy(o); setError(null);
+    const { ok, body } = await post('/intake/orders/clear', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ test: o.test, date: o.date }) });
+    if (me !== run.current) return;
+    if (!ok) { setBusy(null); return setError(body.error); }
+    // The page caches /api/studies for its life, so look at it directly until the order has left the open list, then reload.
+    for (let i = 0; i < 45; i++) {
+      try {
+        const d: StudiesData = await (await fetch('/api/studies', { cache: 'no-store' })).json();
+        if (me !== run.current) return;
+        const now = d.orders?.find(x => sameOrder(x, o));
+        if (!now || now.state !== 'open') return location.reload();
+      } catch { /* the API may be reopening the vault; try again */ }
+      await new Promise(res => setTimeout(res, 2000));
+      if (me !== run.current) return;
+    }
+    setBusy(null);
+    setError('The order is cleared, but this page has not caught up yet. Reload it in a moment.');
+  }
+  const link = (o: Order) => (o.file ? <DocLink file={o.file}>Document</DocLink> : null);
+  return (
+    <>
+      {open.length > 0 && (
+        <section className="surface">
+          <header><h2>Ordered, not registered</h2><span>{open.length}</span></header>
+          {error && <p className="small" role="alert">{error}</p>}
+          {open.map(o => (
+            <div key={`${o.test}|${o.date}`} className="im-row">
+              <time>{o.date ? fmtDate(o.date) : 'Undated'}</time>
+              <span><b>{o.test}</b>{o.by && <small>Ordered by {o.by}</small>}</span>
+              <span className="im-end">{link(o)}<button className="chipbtn" aria-label={`Clear order ${o.test}${o.date ? ` of ${fmtDate(o.date)}` : ''}`} disabled={busy !== null} onClick={() => void clear(o)}>{busy && sameOrder(busy, o) ? 'Clearing…' : 'Clear'}</button></span>
+            </div>
+          ))}
+        </section>
+      )}
+      {closed.length > 0 && (
+        <section className="surface">
+          <details className="im-files">
+            <summary>Registered and cleared orders · {closed.length}</summary>
+            {closed.map((o, i) => (
+              <div key={i} className="im-row">
+                <time>{o.date ? fmtDate(o.date) : 'Undated'}</time>
+                <span><b>{o.test}</b><small>{o.state === 'registered' ? `Registered${o.registeredBy ? ` by ${o.registeredBy}` : ''}${o.registeredOn ? ` on ${fmtDate(o.registeredOn)}` : ''}` : 'Cleared'}{o.by ? ` · ordered by ${o.by}` : ''}</small></span>
+                <span className="im-end">{link(o)}</span>
+              </div>
+            ))}
+          </details>
+        </section>
+      )}
+    </>
   );
 }
 

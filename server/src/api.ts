@@ -93,10 +93,13 @@ export const routes: Record<string, Handler> = {
         min(rows) AS rows, min(cols) AS cols, min(pixel_spacing) AS pixel, min(slice_thickness) AS slice FROM dicom_files WHERE date IS NOT NULL GROUP BY date, series_number, series ORDER BY date, CAST(series_number AS INTEGER)`) : [],
   }),
 
-  // every imaging and specialist study with its one-line result, and the loose pictures that belong to no dated study
+  // every imaging and specialist study with its one-line result, the loose pictures that belong to no dated study, and the tests documents
+  // ordered: open ones (ordered, not registered) first, then registered or cleared, each newest first
   '/api/studies': v => ({
     studies: v.has('studies') ? all(v.db, 'SELECT date, type, name, result, source_file, state FROM studies ORDER BY date DESC') : [],
     loose: v.has('imaging_extras') ? all(v.db, "SELECT kind, path, title, note FROM imaging_extras WHERE study IS NULL") : [],
+    orders: v.has('orders') ? all(v.db, `SELECT test, "by", date, source_file AS file, state, registered_by AS "registeredBy", registered_on AS "registeredOn"
+      FROM orders ORDER BY state = 'open' DESC, date DESC, test`) : [],
   }),
 
   '/api/profile': v => ({ ...profile(v), recorded: recorded(v), modules: v.has('modules') ? all(v.db, 'SELECT name, title, tables, about FROM modules ORDER BY rowid') : [] }),
@@ -158,7 +161,11 @@ export const routes: Record<string, Handler> = {
   },
 
   '/api/documents': (v, q) => {
-    if (!v.has('doc_meta')) return { docs: [], hits: null };
+    // what a hand edit to the record says differently from an entry confirmed from a document: listed, never picked between
+    const settle = v.has('confirmed_conflicts')
+      ? all(v.db, 'SELECT kind, topic, on_file AS "onFile", document, source_file AS file FROM confirmed_conflicts ORDER BY source_file, kind, topic')
+      : [];
+    if (!v.has('doc_meta')) return { docs: [], hits: null, settle };
     const docs = all(v.db, `SELECT m.file, m.kind, m.date, m.issuer, m.author, m.title, m.claim, m.extract, m.facts,
         (SELECT count(*) FROM doc_meta c WHERE c.copy_of = m.file) AS copies
       FROM doc_meta m WHERE m.copy_of IS NULL ORDER BY coalesce(m.date, '0000') DESC`);
@@ -178,7 +185,7 @@ export const routes: Record<string, Handler> = {
       } catch { /* malformed query: no hits */ }
       hits = [...seen].map(([file, snippet]) => ({ file, snippet }));
     }
-    return { docs, hits };
+    return { docs, hits, settle };
   },
 
   '/api/timeline': v => {

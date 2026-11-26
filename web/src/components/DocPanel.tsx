@@ -12,6 +12,9 @@ const TYPES: [string, string][] = [['diagnosis', 'Diagnoses'], ['impression', 'C
   ['medication', 'Medicines'], ['procedure', 'Procedures'], ['recommendation', 'Recommendations'], ['test_ordered', 'Tests ordered'], ['encounter', 'Visit'],
   ['history', 'History'], ['claim', 'Insurance claim'], ['purchase', 'Billed items'], ['note', 'Notes']];
 
+/** A line read from a document added to the record that the person left out: kept with the document, never a fact of the record. */
+const leftOut = (fields: string) => { try { return JSON.parse(fields || '{}')?.left_out === true; } catch { return false; } };
+
 export function DocPanel() {
   const ref = useRef<HTMLDialogElement>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
@@ -43,7 +46,7 @@ export function DocPanel() {
             {groups.map(([l, xs]) => (
               <section key={l}>
                 <h3 style={{ marginBottom: 4 }}>{l}</h3>
-                <ul className="facts">{xs.map((f, i) => <li key={i}>{f.text}{f.raw ? <div className="quote">“{f.raw}”{f.verified ? '' : ' (not found in the text)'}</div> : null}</li>)}</ul>
+                <ul className="facts">{xs.map((f, i) => { const out = leftOut(f.fields); return <li key={i} className={out ? 'muted' : undefined}>{f.text}{out && <small> · read, left out when added</small>}{f.raw ? <div className="quote">“{f.raw}”{f.verified ? '' : ' (not found in the text)'}</div> : null}</li>; })}</ul>
               </section>
             ))}
             {doc.results.length > 0 && (

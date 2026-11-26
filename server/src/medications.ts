@@ -8,9 +8,13 @@ const basisOf = (b: string | null) => (b === 'reported' ? 'reported' : b === 'de
 
 export function medications(v: Vault) {
   const { latest, recent } = runningSince(v);
-  const treatments = !v.has('treatments') ? [] : all(v.db, 'SELECT name, grp, kind, start, end, start_unknown, start_approx, end_approx, basis, note FROM treatments ORDER BY rowid').map(r => ({
+  // a course's dose and how often, from a document added to the record; a vault built before they were kept has neither column
+  const cols = v.has('treatments') ? new Set(all(v.db, 'PRAGMA table_info(treatments)').map(c => c.name as string)) : new Set<string>();
+  const col = (c: string) => (cols.has(c) ? c : `NULL AS ${c}`);
+  const treatments = !v.has('treatments') ? [] : all(v.db, `SELECT name, grp, kind, start, end, start_unknown, start_approx, end_approx, basis, note, ${col('dose')}, ${col('how_often')} FROM treatments ORDER BY rowid`).map(r => ({
     name: r.name, group: r.grp, kind: r.kind, start: r.start, end: r.end, startUnknown: !!r.start_unknown, startApprox: !!r.start_approx, endApprox: !!r.end_approx,
     basis: basisOf(r.basis), note: r.note, current: r.kind === 'span' && !!r.start && (!r.end || r.end >= recent),
+    dose: r.dose ?? null, howOften: r.how_often ?? null,
   }));
 
   const equipment = [
@@ -26,10 +30,13 @@ export function medications(v: Vault) {
     rows.get(r.treatment)!.cells[r.area] = { effect: r.effect, note: r.note };
   }
 
-  const documents = !v.has('doc_medications') ? [] : all(v.db, 'SELECT date, text, fields, document, author, file FROM doc_medications ORDER BY date DESC').map(r => {
+  // medicines a document names: a hand extract's fields are drug and frequency, a document added to the record has name and how_often.
+  // A line the person left out when adding a document was read but is no fact of the record, and is not listed
+  const documents = !v.has('doc_medications') ? [] : all(v.db, 'SELECT date, text, fields, document, author, file FROM doc_medications ORDER BY date DESC').flatMap(r => {
     let f: Row = {};
     try { f = JSON.parse(r.fields || '{}'); } catch { /* keep the plain text */ }
-    return { date: r.date, drug: f.drug ?? r.text, dose: f.dose ?? null, route: f.route ?? null, frequency: f.frequency ?? null, duration: f.duration ?? null, status: f.status ?? null, document: r.document, author: r.author, file: r.file };
+    if (f.left_out === true) return [];
+    return [{ date: r.date, drug: f.drug ?? f.name ?? r.text, dose: f.dose ?? null, route: f.route ?? null, frequency: f.frequency ?? f.how_often ?? null, duration: f.duration ?? null, status: f.status ?? null, document: r.document, author: r.author, file: r.file }];
   });
 
   // what was bought, from invoices and order emails: evidence of buying, not of taking

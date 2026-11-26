@@ -134,7 +134,10 @@ export function summary(v: Vault) {
     const like = (col: string) => terms.length ? '(' + terms.map(() => `${col} LIKE ?`).join(' OR ') + ')' : '0';
     const args = terms.map(x => `%${x}%`);
     const events = v.has('events') ? all(v.db, `SELECT date, category, title, source_file AS file FROM events WHERE date IS NOT NULL AND ${like("coalesce(title,'') || ' ' || coalesce(text,'')")} ORDER BY date DESC`, ...args) : [];
-    const docs = v.has('doc_meta') ? all(v.db, `SELECT DISTINCT m.file, m.date, m.title, m.kind FROM doc_meta m LEFT JOIN doc_facts f ON f.file = m.file
+    // a document is evidence by its title or by a fact read from it; not by a line the person left out when adding it (a fact with no
+    // left_out, no fields or fields that aren't JSON still counts: json_extract never sees what isn't JSON)
+    const docs = v.has('doc_meta') ? all(v.db, `SELECT DISTINCT m.file, m.date, m.title, m.kind FROM doc_meta m
+        LEFT JOIN doc_facts f ON f.file = m.file AND coalesce(CASE WHEN json_valid(f.fields) THEN json_extract(f.fields, '$.left_out') END, 0) != 1
         WHERE m.copy_of IS NULL AND m.kind NOT IN ('invoice', 'blank form') AND (${like("coalesce(m.title,'')")} OR ${like("coalesce(f.text,'')")}) ORDER BY m.date DESC`, ...args, ...args) : [];
     const metrics = (JSON.parse(c.metrics || '[]') as string[]).filter(id => known.has(id)).map(id => ({ id, label: known.get(id)!.label }));
     return { name: c.name, since: c.since, status: c.status, state: c.state ?? 'active', basis: c.basis ?? (c.reported ? 'reported' : 'documented'), events: events.slice(0, 12), eventCount: events.length, documents: docs.slice(0, 12), documentCount: docs.length, metrics };

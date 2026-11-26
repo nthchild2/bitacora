@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { post } from '../lib/intake';
 import type { LabAdded, LabReview } from '../lib/api';
 
 // choose: nothing picked · reviewing: the helper is reading the PDF · review: values shown, waiting for a yes
@@ -16,26 +17,6 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** The range the vault would store, as numbers: a misread decimal comma shows up here, not in the report's own line. */
 const range = (lo: number | null, hi: number | null) => lo !== null && hi !== null ? `${lo}–${hi}` : hi !== null ? `≤ ${hi}` : lo !== null ? `≥ ${lo}` : '';
 
-const GONE = 'Could not reach the intake helper (npm run dev).';
-/** A message for a failed answer; the helper's own {error} always wins over these. */
-function failure(status: number, body: { error?: string }): string {
-  if (body.error) return body.error;
-  if (status === 404) return 'This review expired. Choose the file again.';
-  if (status === 409) return 'Another report is being added. Try again in a minute.';
-  if (status >= 500) return GONE; // the dev proxy answers a stopped helper with a bare 5xx
-  return `The helper answered ${status}.`;
-}
-
-async function post(url: string, init: RequestInit): Promise<{ ok: boolean; body: any }> {
-  try {
-    const res = await fetch(url, { method: 'POST', ...init });
-    const body = await res.json().catch(() => ({}));
-    return { ok: res.ok, body: res.ok ? body : { ...body, error: failure(res.status, body) } };
-  } catch {
-    return { ok: false, body: { error: GONE } };
-  }
-}
-
 /** Adds a lab-report PDF to the vault through the local intake helper: pick, review what was read, confirm. */
 export function AddLabReport() {
   const [step, setStep] = useState<Step>({ s: 'choose' });
@@ -49,6 +30,8 @@ export function AddLabReport() {
   const ctl = useRef<AbortController | null>(null);
 
   const close = () => { run.current++; ctl.current?.abort(); setOpen(false); setStep({ s: 'choose' }); setDate(''); file.current = null; if (input.current) input.current.value = ''; };
+  // leaving the screen drops whatever is still to come: a late answer, and the wait to reload after an add
+  useEffect(() => () => { run.current++; ctl.current?.abort(); }, []);
 
   async function review(f: File, d?: string) {
     const me = ++run.current;
