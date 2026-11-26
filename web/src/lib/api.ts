@@ -83,6 +83,8 @@ export interface DocReview {
   left_out_before: number;
   /** a word for the person about the document as a whole: a photo the reader takes for a lab report, whose values go to Labs from its PDF */
   note?: string | null;
+  /** files under the originals that couldn't be read (a link to nothing, one no one may read), so the document wasn't compared with them */
+  unreadable_originals?: number;
 }
 /** The review's answer for a PDF the lab reader reads: it goes to the lab report review instead, which takes the file again (nothing is kept). */
 export interface DocLab { lab: true; name: string }

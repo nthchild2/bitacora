@@ -287,6 +287,8 @@ export function AddDocument() {
               {r.known && <p className="addlab-warn">Already in the vault{r.same_as ? ` as ${r.same_as}` : ''}.</p>}
               {r.unread.parts > 0 && <p className="addlab-warn">{r.unread.parts} of {r.unread.of} parts could not be read.</p>}
               {r.note && <p className="addlab-warn">{r.note}</p>}
+              {!r.known && !!r.unreadable_originals && <p className="addlab-warn">{r.unreadable_originals === 1 ? "1 file under the originals couldn't be read"
+                : `${r.unreadable_originals} files under the originals couldn't be read`}, so this document may be in the vault already.</p>}
 
               <fieldset className="adddoc-list" disabled={busy || r.known}>
                 {GROUPS.map(([title, is]) => {
