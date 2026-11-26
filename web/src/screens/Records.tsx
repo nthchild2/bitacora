@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, go, PageHead, Segmented, useApi, type Route } from 'vault-kit/ui';
-import type { Overview } from '../lib/api';
+import type { Order, Overview, ToSettle } from '../lib/api';
 import { DocLink, openDoc } from '../components/DocPanel';
 import { Sources } from './Sources';
 
 interface DocRow { file: string; kind: string; date: string | null; issuer: string | null; author: string | null; title: string | null; claim: string | null; extract: string | null; facts: number; copies: number }
-interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null }
+interface DocsData { docs: DocRow[]; hits: { file: string; snippet: string }[] | null; settle: ToSettle[] }
 interface Note { file: string; chars: number; text: string | null }
 interface Check { topic: string; history: string; record: string; kind: string }
 const COUNTED: Record<string, string> = { conflict: 'differ', partial: 'agree in part', filled: 'gaps filled', missing: 'not in your history' };
 const CHECK: Record<string, [string, string]> = { conflict: ['pill low', 'Differs'], partial: ['pill follow', 'Partly agrees'], filled: ['pill ok', 'Gap filled'], missing: ['pill high', 'Not in your history'] };
 interface StudyRow { date: string; type: string; name: string; result: string | null; source_file: string | null; state: string | null }
-interface StudiesData { studies: StudyRow[]; loose: { kind: string; path: string; title: string; note: string | null }[] }
+interface StudiesData { studies: StudyRow[]; loose: { kind: string; path: string; title: string; note: string | null }[]; orders: Order[] }
 type Tab = 'documents' | 'studies' | 'appointments' | 'insurance' | 'notes' | 'sources';
 const TABS: Tab[] = ['documents', 'studies', 'appointments', 'insurance', 'notes', 'sources'];
 interface Appt { date: string; time: string | null; who: string; what: string | null; place: string | null; status: string; basis: string | null; source: string }

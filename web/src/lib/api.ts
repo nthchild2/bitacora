@@ -49,3 +49,50 @@ export interface Doc {
   results: { date: string; test: string; value_num: number | null; value_text: string | null; unit: string | null; ref: string | null; flag: string | null; raw: string | null }[];
   text: string; text_source: string | null; pages: number | null;
 }
+
+/** What a document read into the record proposes, and the kinds it is grouped by in the review (in this order; To settle comes last). */
+export type DocKind = 'medication' | 'condition' | 'procedure' | 'vital' | 'order';
+/** How a proposal stands against the record as of the document's date. Only `disagrees` goes to To settle, with no default choice. */
+export type DocCompare = 'new' | 'matches' | 'upgrades' | 'changes' | 'disagrees';
+/** A field as the record writes it: text, a date as YYYY-MM-DD (a surgery's or a condition's may be a year or a month), or a number. */
+export type DocValue = string | number | null;
+/** The document's own details, as read (and editable before the add). The date is the default date of every proposal. */
+export interface DocDetails { kind: 'clinical note' | 'prescription' | 'imaging report' | 'procedure report' | 'lab report' | 'other' | null; date: string | null; issuer: string | null; author: string | null; title: string | null }
+/** One thing the document would add, after its quote was found in the text and it was compared with the record. Its fields are the kind's
+ *  own, in snake_case: medication name, dose, how_often, start, stop; condition name, status, since; procedure name, date, by, where;
+ *  vital time, systolic, diastolic, pulse, temp_c, weight_kg, height_cm; order test, by, date. `on_file` is the row compared with. */
+export interface DocProposal {
+  n: number; kind: DocKind; fields: Record<string, DocValue>; quote: string; compare: DocCompare;
+  on_file: Record<string, DocValue> | null;
+  /** one plain line for the review */
+  says: string;
+}
+/** A finding, recommendation or note: kept with the document as read, never compared. */
+export interface DocKept { n: number; kind: 'finding' | 'recommendation' | 'note'; fields: { text: string }; quote: string; says: string }
+/** The intake helper's review of a document (POST /intake/document/review), before anything is written: the upload's id and what it would add. */
+export interface DocReview {
+  id: string; name: string; pages: number; chars: number; text_source: 'pdf' | 'ocr'; doc: DocDetails;
+  proposals: DocProposal[]; kept: DocKept[];
+  /** proposals whose quote wasn't found in the text, left out */
+  dropped: number;
+  /** parts of the text the model couldn't read, of all the parts */
+  unread: { parts: number; of: number };
+  /** already in the vault, as `same_as`, under any name */
+  known: boolean; same_as: string | null;
+  /** lines left out when this document was added before, not proposed again */
+  left_out_before: number;
+}
+/** The review's answer for a PDF the lab reader reads: it goes to the lab report review instead. */
+export interface DocLab { id: string; lab: true; name: string }
+/** The review's answer (status 422) for a document that gives no date: what was read, not compared. The upload is kept: review it again
+ *  with `?id=<id>&date=YYYY-MM-DD` and no body. */
+export interface DocNeedsDate { id: string; error: string; needs: 'date'; doc: DocDetails; proposals: Pick<DocProposal, 'n' | 'kind' | 'fields' | 'quote'>[]; kept: Omit<DocKept, 'says'>[] }
+/** The person's choice for one proposal: taken or not, its edited fields, and for a `disagrees` one taken, how it is settled. A proposal
+ *  not listed is not taken. Sent to POST /intake/document/add as `{ id, doc, choices }`. */
+export interface DocChoice { n: number; take: boolean; fields?: Record<string, DocValue>; settle?: 'document' | 'on_file' }
+/** The add's answer: how many proposals were taken, and the name the document is kept under. */
+export interface DocAdded { added: number; file: string }
+/** A test a document ordered (/api/studies `orders`): open (ordered, not registered), registered when a result for it arrived, or cleared. */
+export interface Order { test: string; by: string | null; date: string | null; file: string | null; state: 'open' | 'registered' | 'cleared'; registeredBy: string | null; registeredOn: string | null }
+/** A hand edit to the record that says something else than an entry confirmed from a document (/api/documents `settle`). */
+export interface ToSettle { kind: string; topic: string; onFile: string | null; document: string | null; file: string }

@@ -1,4 +1,5 @@
-// The intake helper: takes a lab report PDF and hands it to the vault pipeline's command (add_lab_report.py), builds a new vault from a
+// The intake helper: takes a lab report PDF and hands it to the vault pipeline's command (add_lab_report.py), reads any other medical
+// document (a PDF or a photo) into the record with read_document.py and clears an order it left open, builds a new vault from a
 // person's exports (exports.ts), and switches which vault the app shows (vaults.ts).
 // It is separate from the API server, which stays read-only. It binds to 127.0.0.1 and answers only the app's own pages.
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
@@ -8,18 +9,29 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { addFile, build, removeFile, status, sweepBatches } from './exports.ts';
 import type { Vaults } from './vaults.ts';
-import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, writeFile, readdir, rm, stat, access } from 'node:fs/promises';
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const KEEP_MS = 30 * 60 * 1000;
 const UPLOADS = join(tmpdir(), 'bitacora-intake');
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f-]{36}$/;
+const LAB_SCRIPT = 'loaders/add_lab_report.py', DOC_SCRIPT = 'loaders/read_document.py';
+const BUSY = 'Another report or document is being added. Try again in a moment.';
+const GONE = 'That upload is unknown or has expired. Choose the file again.';
+// what a document may be: the content type the browser sends, the file's first bytes, and the names it may keep (the first when its own isn't one)
+const KINDS = [
+  { type: 'application/pdf', exts: ['.pdf'], is: (b: Buffer) => b.subarray(0, 5).toString('latin1') === '%PDF-' },
+  { type: 'image/jpeg', exts: ['.jpg', '.jpeg'], is: (b: Buffer) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { type: 'image/png', exts: ['.png'], is: (b: Buffer) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
+  { type: 'image/heic', exts: ['.heic'], is: (b: Buffer) => ['ftypheic', 'ftypheix', 'ftypmif1'].includes(b.subarray(4, 12).toString('latin1')) },
+];
+const KEPT_EXT = /\.(pdf|jpe?g|png|heic)$/i; // the upload in a document's folder, beside reading.json, review.json and choices.json
 
-type Result = { status: number; body: Record<string, unknown> };
-type Lab = { pipeline: string; vaultDir: string };
+type Result = { status: number; body: Record<string, unknown>; stdout: string };
+type Pipeline = { pipeline: string; vaultDir: string }; // the pipeline's folder, and the folder of the vault it rebuilds
 
-let adding = false; // one add at a time: it rebuilds part of the vault
+let adding = false; // one add at a time (a lab report, a document or an order cleared): each rebuilds part of the vault
 
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -28,16 +40,19 @@ function send(res: ServerResponse, status: number, body: unknown) {
 
 // the chosen file's name reduced to a harmless basename, since the kept file is named after it: letters of any language, digits, spaces
 // and . _ - ( ) stay (so "Química (1).pdf" is kept as the pipeline's own command would keep it), anything else becomes _, and the name
-// before .pdf is cut to 150 bytes
-function safeName(raw: string | undefined): string {
+// before its extension is cut to 150 bytes. The extension is kept when it is one of exts (a lab report's .pdf, or those of the kind of
+// file a document is), else the first of them is added, so the pipeline reads the file as what it is
+function safeName(raw: string | undefined, exts: readonly string[] = ['.pdf'], fallback = 'report'): string {
   let n = raw ?? '';
   try { n = decodeURIComponent(n); } catch { /* keep it as sent */ }
   n = (n.split(/[\\/]/).pop() ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N}._ ()-]/gu, '_').replace(/^\.+/, '').trim();
-  const [, stem, ext] = /^(.*?)(\.pdf)?$/i.exec(n) ?? ['', '', undefined];
+  const dot = n.lastIndexOf('.');
+  const ext = dot > 0 && exts.includes(n.slice(dot).toLowerCase()) ? n.slice(dot) : null;
+  const stem = ext ? n.slice(0, dot) : n;
   let base = '';
   for (const ch of stem) { if (Buffer.byteLength(base + ch) > 150) break; base += ch; }
   base = base.trim();
-  return base ? `${base}${ext ?? '.pdf'}` : 'report.pdf';
+  return base ? `${base}${ext ?? exts[0]}` : `${fallback}${exts[0]}`;
 }
 
 // reads the body, counting bytes; past the limit it keeps draining (so the client can read the answer) but keeps nothing
@@ -51,7 +66,7 @@ function readBody(req: IncomingMessage): Promise<Buffer | null> {
   });
 }
 
-// drops lab uploads nobody added within 30 minutes (export batches keep longer: see exports.ts)
+// drops lab reports and documents nobody added within 30 minutes (export batches keep longer: see exports.ts)
 async function sweep() {
   await sweepBatches(UPLOADS);
   try {
@@ -63,24 +78,26 @@ async function sweep() {
   } catch { /* nothing uploaded yet */ }
 }
 
-function run(o: Lab, file: string, args: string[]): Promise<Result> {
+// runs one of the pipeline's commands (script is its path in the pipeline) with --json, on the file when there is one. The 10 minutes
+// cover a document read by Apple's model; past them the command is stopped (SIGTERM), undoes what it began and answers why
+function run(o: Pipeline, script: string, file: string | null, args: string[]): Promise<Result> {
   return new Promise(ok => {
     // the pipeline finds the person's record through VAULT_HOME; a VAULT_RECORD left in this server's environment would send the add
-    // into another person's record and originals, so it is cleared
-    execFile('python3', ['-I', join(o.pipeline, 'loaders', 'add_lab_report.py'), file, '--json', ...args],
+    // into another person's record and originals, so it is cleared. VAULT_READER (which reader reads a document) passes through
+    execFile('python3', ['-I', join(o.pipeline, script), ...(file ? [file] : []), '--json', ...args],
       { env: { ...process.env, VAULT_HOME: o.vaultDir, VAULT_RECORD: '' }, timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 },
       (err, stdout, stderr) => {
         let json: Record<string, unknown> | null = null;
-        try { const j = JSON.parse(stdout); if (j && typeof j === 'object') json = j; } catch { /* a crash leaves stdout empty */ }
-        if (json && !err) return ok({ status: 200, body: json });
-        if (json && typeof json.error === 'string') return ok({ status: 422, body: json });
+        try { const j = JSON.parse(stdout); if (j && typeof j === 'object' && !Array.isArray(j)) json = j; } catch { /* a crash leaves stdout empty */ }
+        if (json && !err) return ok({ status: 200, body: json, stdout });
+        if (json && typeof json.error === 'string') return ok({ status: 422, body: json, stdout });
         const tail = String(stderr || err?.message || '').trim().split('\n').slice(-3).join('\n');
-        ok({ status: 500, body: { error: tail || 'The lab report command failed.' } });
+        ok({ status: 500, body: { error: tail || `The ${script === LAB_SCRIPT ? 'lab report' : 'document'} command failed.` }, stdout });
       });
   });
 }
 
-async function review(o: Lab, req: IncomingMessage, res: ServerResponse, url: URL) {
+async function review(o: Pipeline, req: IncomingMessage, res: ServerResponse, url: URL) {
   const date = url.searchParams.get('date');
   if (date !== null && !DATE.test(date)) return send(res, 400, { error: 'The date must be YYYY-MM-DD.' });
   const body = await readBody(req);
@@ -92,13 +109,13 @@ async function review(o: Lab, req: IncomingMessage, res: ServerResponse, url: UR
   const file = join(dir, safeName(req.headers['x-file-name'] as string | undefined));
   await mkdir(dir, { recursive: true });
   await writeFile(file, body);
-  const r = await run(o, file, date ? ['--date', date] : []);
+  const r = await run(o, LAB_SCRIPT, file, date ? ['--date', date] : []);
   // a rejected file is not kept; a read one waits for the add
   if (r.status !== 200) await rm(dir, { recursive: true, force: true });
   send(res, r.status, r.status === 200 ? { id, ...r.body } : r.body);
 }
 
-async function addReport(o: Lab, req: IncomingMessage, res: ServerResponse) {
+async function addReport(o: Pipeline, req: IncomingMessage, res: ServerResponse) {
   const raw = await readBody(req);
   let q: { id?: unknown; date?: unknown } = {};
   try { q = JSON.parse(raw?.toString('utf8') ?? ''); } catch { /* checked below */ }
@@ -106,11 +123,86 @@ async function addReport(o: Lab, req: IncomingMessage, res: ServerResponse) {
   const dir = ID.test(q.id) ? join(UPLOADS, q.id) : null;
   const name = dir ? (await readdir(dir).catch(() => []))[0] : undefined;
   if (!dir || !name) return send(res, 404, { error: 'That upload is unknown or has expired. Choose the file again.' });
-  if (adding) return send(res, 409, { error: 'Another report is being added. Try again in a moment.' });
+  if (adding) return send(res, 409, { error: BUSY });
   adding = true;
   try {
-    const r = await run(o, join(dir, name), ['--date', q.date, '--add']);
+    const r = await run(o, LAB_SCRIPT, join(dir, name), ['--date', q.date, '--add']);
     if (r.status === 200) await rm(dir, { recursive: true, force: true });
+    send(res, r.status, r.body);
+  } finally { adding = false; }
+}
+
+const exists = (path: string) => access(path).then(() => true, () => false);
+
+// a document's upload: its folder in UPLOADS, and the file kept there under its own name, beside the reading saved for it (so a second
+// review doesn't ask the model again), the review's answer and the choices made on it
+async function upload(id: string): Promise<{ dir: string; file: string } | null> {
+  if (!ID.test(id)) return null;
+  const dir = join(UPLOADS, id);
+  const name = (await readdir(dir).catch(() => [] as string[])).find(n => KEPT_EXT.test(n));
+  return name ? { dir, file: join(dir, name) } : null;
+}
+
+// reviews a document: a new one sent as the body, or with ?id= and no body the one sent before, again (as when a date is chosen for a
+// document that gives none). Nothing is written to the vault
+async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResponse, url: URL) {
+  const date = url.searchParams.get('date'), again = url.searchParams.get('id');
+  if (date !== null && !DATE.test(date)) { req.resume(); return send(res, 400, { error: 'The date must be YYYY-MM-DD.' }); }
+  const body = await readBody(req);
+  if (!body) return send(res, 413, { error: 'The file is over 20 MB.' });
+  let id: string, dir: string, file: string;
+  if (again !== null) {
+    if (body.length) return send(res, 400, { error: 'Send a file, or the id of one sent before, not both.' });
+    const u = await upload(again);
+    if (!u) return send(res, 404, { error: GONE });
+    ({ dir, file } = u); id = again;
+  } else {
+    const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    const kind = KINDS.find(k => k.type === type);
+    if (!kind || !kind.is(body)) return send(res, 400, { error: 'That is not a PDF or a photo (JPEG, PNG or HEIC).' });
+    id = randomUUID(); dir = join(UPLOADS, id);
+    file = join(dir, safeName(req.headers['x-file-name'] as string | undefined, kind.exts, 'document'));
+    await mkdir(dir, { recursive: true });
+    await writeFile(file, body);
+  }
+  const r = await run(o, DOC_SCRIPT, file, ['--review', '--reading', join(dir, 'reading.json'), ...(date ? ['--date', date] : [])]);
+  const answer = join(dir, 'review.json');
+  if (r.status === 200) { await writeFile(answer, r.stdout); return send(res, 200, { id, ...r.body }); }
+  await rm(answer, { force: true });
+  // a document that gives no date waits for one, with what was read; any other failure leaves nothing behind
+  if (r.body.needs === 'date') return send(res, r.status, { id, ...r.body });
+  await rm(dir, { recursive: true, force: true });
+  send(res, r.status, r.body);
+}
+
+// adds a reviewed document with the person's choices ({ doc, choices }, as the pipeline takes them); the vault is rebuilt
+async function addDocument(o: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  const q = await json(req);
+  if (typeof q.id !== 'string' || !q.doc || typeof q.doc !== 'object' || Array.isArray(q.doc) || !Array.isArray(q.choices))
+    return send(res, 400, { error: 'Send { id, doc, choices }.' });
+  const u = await upload(q.id);
+  if (!u) return send(res, 404, { error: GONE });
+  const answer = join(u.dir, 'review.json'), choices = join(u.dir, 'choices.json');
+  if (!(await exists(answer))) return send(res, 422, { error: "The document hasn't been reviewed with its date yet. Choose its date first." });
+  if (adding) return send(res, 409, { error: BUSY });
+  adding = true;
+  try {
+    await writeFile(choices, JSON.stringify({ doc: q.doc, choices: q.choices }));
+    const r = await run(o, DOC_SCRIPT, u.file, ['--add', '--review', answer, '--choices', choices]);
+    // an added document is in the vault now; a refused one stays, so the choices can be changed and the add tried again
+    if (r.status === 200) await rm(u.dir, { recursive: true, force: true });
+    send(res, r.status, r.body);
+  } finally { adding = false; }
+}
+
+// marks an open order (ordered, not registered) as no longer waiting for a result; the vault is rebuilt
+async function clearOrder(o: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  const q = await json(req);
+  if (typeof q.test !== 'string' || !q.test.trim() || typeof q.date !== 'string' || !DATE.test(q.date)) return send(res, 400, { error: 'Send { test, date }.' });
+  if (adding) return send(res, 409, { error: BUSY });
+  adding = true;
+  try {
+    const r = await run(o, DOC_SCRIPT, null, ['--clear-order', q.test, '--date', q.date]);
     send(res, r.status, r.body);
   } finally { adding = false; }
 }
@@ -120,10 +212,19 @@ async function json(req: IncomingMessage): Promise<Record<string, unknown>> {
 }
 
 export function startIntake(o: { pipeline: string; vaults: Vaults; port: number }): Server {
-  // a lab report goes into the vault open now; the pipeline rebuilds health.sqlite in its folder, so a vault under another name can't take one
-  const lab = (): Lab | string => {
+  // a lab report or a document goes into the vault open now, and an order is cleared there; the pipeline rebuilds health.sqlite in its
+  // folder, so a vault under another name can't take one
+  const target = (what: string): Pipeline | string => {
     const path = o.vaults.current().path;
-    return basename(path) === 'health.sqlite' ? { pipeline: o.pipeline, vaultDir: dirname(path) } : `Lab reports can't be added here: the pipeline rebuilds health.sqlite, and this vault is ${basename(path)}.`;
+    return basename(path) === 'health.sqlite' ? { pipeline: o.pipeline, vaultDir: dirname(path) } : `${what} here: the pipeline rebuilds health.sqlite, and this vault is ${basename(path)}.`;
+  };
+  // the routes that change the vault, with what the refusal says when it can't take them
+  const writes: Record<string, [string, (t: Pipeline, req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void>]> = {
+    '/intake/lab-report/review': ["Lab reports can't be added", review],
+    '/intake/lab-report/add': ["Lab reports can't be added", (t, req, res) => addReport(t, req, res)],
+    '/intake/document/review': ["Documents can't be added", reviewDocument],
+    '/intake/document/add': ["Documents can't be added", (t, req, res) => addDocument(t, req, res)],
+    '/intake/orders/clear': ["Orders can't be cleared", (t, req, res) => clearOrder(t, req, res)],
   };
   const answer = (res: ServerResponse) => (r: { status: number; body: unknown }) => send(res, r.status, r.body);
   const server = createServer((req, res) => {
@@ -134,10 +235,11 @@ export function startIntake(o: { pipeline: string; vaults: Vaults; port: number 
       await sweep();
       if (req.method !== 'POST') return send(res, 404, { error: 'Not found.' });
       const p = url.pathname;
-      if (p === '/intake/lab-report/review' || p === '/intake/lab-report/add') {
-        const l = lab();
-        if (typeof l === 'string') { req.resume(); return send(res, 409, { error: l }); }
-        return p.endsWith('/review') ? review(l, req, res, url) : addReport(l, req, res);
+      if (Object.hasOwn(writes, p)) {
+        const [what, handle] = writes[p];
+        const t = target(what);
+        if (typeof t === 'string') { req.resume(); return send(res, 409, { error: t }); }
+        return handle(t, req, res, url);
       }
       if (p === '/intake/exports/file') return addFile({ pipeline: o.pipeline, uploads: UPLOADS }, req, url).then(answer(res));
       if (p === '/intake/exports/remove') return removeFile({ uploads: UPLOADS }, await json(req)).then(answer(res));

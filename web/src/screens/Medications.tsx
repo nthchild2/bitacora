@@ -8,6 +8,8 @@ import { groupColor } from '../lib/groups';
 interface Rx {
   name: string; group: string | null; kind: 'span' | 'point' | 'undated'; start: string | null; end: string | null;
   startUnknown: boolean; startApprox: boolean; endApprox: boolean; basis: Basis; note: string | null; current: boolean;
+  /** from a document added to the record; null for a course without one */
+  dose: string | null; howOften: string | null;
 }
 interface Equipment { name: string; detail: string | null; basis: Basis; first?: string | null; last?: string | null; items?: number | null; unit?: string | null }
 type Effect = 'better' | 'worse' | 'mixed' | 'unclear' | 'none';

@@ -8,9 +8,13 @@ const basisOf = (b: string | null) => (b === 'reported' ? 'reported' : b === 'de
 
 export function medications(v: Vault) {
   const { latest, recent } = runningSince(v);
-  const treatments = !v.has('treatments') ? [] : all(v.db, 'SELECT name, grp, kind, start, end, start_unknown, start_approx, end_approx, basis, note FROM treatments ORDER BY rowid').map(r => ({
+  // a course's dose and how often, from a document added to the record; a vault built before they were kept has neither column
+  const cols = v.has('treatments') ? new Set(all(v.db, 'PRAGMA table_info(treatments)').map(c => c.name as string)) : new Set<string>();
+  const col = (c: string) => (cols.has(c) ? c : `NULL AS ${c}`);
+  const treatments = !v.has('treatments') ? [] : all(v.db, `SELECT name, grp, kind, start, end, start_unknown, start_approx, end_approx, basis, note, ${col('dose')}, ${col('how_often')} FROM treatments ORDER BY rowid`).map(r => ({
     name: r.name, group: r.grp, kind: r.kind, start: r.start, end: r.end, startUnknown: !!r.start_unknown, startApprox: !!r.start_approx, endApprox: !!r.end_approx,
     basis: basisOf(r.basis), note: r.note, current: r.kind === 'span' && !!r.start && (!r.end || r.end >= recent),
+    dose: r.dose ?? null, howOften: r.how_often ?? null,
   }));
 
   const equipment = [
