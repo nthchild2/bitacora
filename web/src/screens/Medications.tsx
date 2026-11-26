@@ -22,10 +22,15 @@ const RANGES: [string, string, number | null][] = [['all', 'All', null], ['5y', 
 const GLYPH: Record<Effect, string> = { better: '▲', worse: '▼', mixed: '±', unclear: '?', none: '–' };
 const WORD: Record<Effect, string> = { better: 'Better', worse: 'Worse', mixed: 'Mixed', unclear: 'Unclear', none: 'No change' };
 
-/** The course's name, then its dose when a document gave one, unless the name already ends with it. */
+/** Dose text compared loosely: spacing, case and the micro sign. */
+const norm = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[µμ]/g, 'u').replace(/\bmcg\b/g, 'ug').trim();
+/** The course's name, then its dose and how often when a document gave them, leaving out a dose the name already ends with. */
 const withDose = (x: Rx) => {
-  const d = [x.dose, x.howOften].filter(Boolean).join(', ');
-  return d && !x.name.trim().toLowerCase().endsWith((x.dose ?? d).toLowerCase()) ? `${x.name} · ${d}` : x.name;
+  const dose = x.dose?.trim() ?? '', often = x.howOften?.trim() ?? '';
+  const name = norm(x.name), d = norm(dose);
+  const inName = !!d && name.endsWith(d) && !/[a-z0-9]/.test(name.slice(0, name.length - d.length).slice(-1));
+  const text = [inName ? '' : dose, often].filter(Boolean).join(', ');
+  return text ? `${x.name} · ${text}` : x.name;
 };
 const ongoing = (x: Rx) => x.kind === 'span' && (x.current || !x.end);
 const startText = (x: Rx) => (x.startUnknown ? `by ${fmtMonth(x.start!)}` : x.startApprox ? `about ${fmtMonth(x.start!)}` : fmtDate(x.start!));

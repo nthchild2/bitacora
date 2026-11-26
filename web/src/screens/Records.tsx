@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, go, PageHead, Segmented, useApi, type Route } from 'vault-kit/ui';
 import type { Order, Overview, ToSettle } from '../lib/api';
-import { AddDocument, post } from '../components/AddDocument';
+import { AddDocument } from '../components/AddDocument';
+import { post } from '../lib/intake';
 import { DocLink, openDoc } from '../components/DocPanel';
 import { Sources } from './Sources';
 
@@ -179,25 +180,27 @@ const sameOrder = (a: Order, b: Order) => a.test === b.test && a.date === b.date
 function Orders({ orders }: { orders: Order[] }) {
   const [busy, setBusy] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const gone = useRef(false);
-  useEffect(() => () => { gone.current = true; }, []);
+  const run = useRef(0);
+  useEffect(() => () => { run.current++; }, []);
   if (!orders.length) return null;
   const open = orders.filter(o => o.state === 'open');
   const closed = orders.filter(o => o.state !== 'open');
   async function clear(o: Order) {
+    const me = ++run.current;
     setBusy(o); setError(null);
     const { ok, body } = await post('/intake/orders/clear', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ test: o.test, date: o.date }) });
-    if (gone.current) return;
+    if (me !== run.current) return;
     if (!ok) { setBusy(null); return setError(body.error); }
     // The page caches /api/studies for its life, so look at it directly until the order has left the open list, then reload.
     for (let i = 0; i < 45; i++) {
       try {
         const d: StudiesData = await (await fetch('/api/studies', { cache: 'no-store' })).json();
+        if (me !== run.current) return;
         const now = d.orders?.find(x => sameOrder(x, o));
         if (!now || now.state !== 'open') return location.reload();
       } catch { /* the API may be reopening the vault; try again */ }
       await new Promise(res => setTimeout(res, 2000));
-      if (gone.current) return;
+      if (me !== run.current) return;
     }
     setBusy(null);
     setError('The order is cleared, but this page has not caught up yet. Reload it in a moment.');
@@ -209,11 +212,11 @@ function Orders({ orders }: { orders: Order[] }) {
         <section className="surface">
           <header><h2>Ordered, not registered</h2><span>{open.length}</span></header>
           {error && <p className="small" role="alert">{error}</p>}
-          {open.map((o, i) => (
-            <div key={i} className="im-row">
+          {open.map(o => (
+            <div key={`${o.test}|${o.date}`} className="im-row">
               <time>{o.date ? fmtDate(o.date) : 'Undated'}</time>
               <span><b>{o.test}</b>{o.by && <small>Ordered by {o.by}</small>}</span>
-              <span className="im-end">{link(o)}<button className="chipbtn" disabled={busy !== null} onClick={() => void clear(o)}>{busy && sameOrder(busy, o) ? 'Clearing…' : 'Clear'}</button></span>
+              <span className="im-end">{link(o)}<button className="chipbtn" aria-label={`Clear order ${o.test}${o.date ? ` of ${fmtDate(o.date)}` : ''}`} disabled={busy !== null} onClick={() => void clear(o)}>{busy && sameOrder(busy, o) ? 'Clearing…' : 'Clear'}</button></span>
             </div>
           ))}
         </section>
