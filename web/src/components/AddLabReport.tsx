@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LabAdded, LabReview } from '../lib/api';
 
 // choose: nothing picked · reviewing: the helper is reading the PDF · review: values shown, waiting for a yes
@@ -49,6 +49,8 @@ export function AddLabReport() {
   const ctl = useRef<AbortController | null>(null);
 
   const close = () => { run.current++; ctl.current?.abort(); setOpen(false); setStep({ s: 'choose' }); setDate(''); file.current = null; if (input.current) input.current.value = ''; };
+  // leaving the screen drops whatever is still to come: a late answer, and the wait to reload after an add
+  useEffect(() => () => { run.current++; ctl.current?.abort(); }, []);
 
   async function review(f: File, d?: string) {
     const me = ++run.current;

@@ -132,9 +132,14 @@ export function AddDocument() {
   const ctl = useRef<AbortController | null>(null);
 
   const close = () => {
+    // once added, the page must still show the new document: the panel goes and the wait goes on, reloading when the API has it (at once
+    // when it gave up waiting)
+    if (step.s === 'done') { if (step.late) return location.reload(); setOpen(false); if (input.current) input.current.value = ''; return; }
     run.current++; ctl.current?.abort(); setOpen(false); setStep({ s: 'choose' }); setDate(''); setRows({}); setDetails({}); setEditDoc(false);
     file.current = null; if (input.current) input.current.value = '';
   };
+  // leaving the screen drops whatever is still to come: a late answer, and the wait to reload after an add
+  useEffect(() => () => { run.current++; ctl.current?.abort(); }, []);
   const row = (n: number): Row => rows[n] ?? {};
   const put = (n: number, x: Partial<Row>) => setRows(m => ({ ...m, [n]: { ...m[n], ...x } }));
 
@@ -165,11 +170,10 @@ export function AddDocument() {
       return setStep({ s: 'review', r });
     }
     if (body.needs === 'date') { setRows({}); setDate(''); return setStep({ s: 'date', r: body as DocNeedsDate }); }
-    // busy: the upload is still there, so the panel stays as it was and says so
-    if (status === 409 && (from?.s === 'review' || from?.s === 'date')) {
-      if (from.s === 'review') { setDate(from.r.doc.date ?? ''); return setStep({ s: 'review', r: from.r, note: body.error }); }
-      return setStep({ s: 'date', r: from.r, note: body.error });
-    }
+    // a comparison as of another date that failed leaves the review as it was (its date back to the one reviewed), saying why; only an
+    // expired upload ends it. From the date step, only a busy helper keeps it
+    if (from?.s === 'review' && status !== 404) { setDate(from.r.doc.date ?? ''); return setStep({ s: 'review', r: from.r, note: body.error }); }
+    if (from?.s === 'date' && status === 409) return setStep({ s: 'date', r: from.r, note: body.error });
     setStep({ s: 'error', msg: body.error });
   }
 
@@ -210,26 +214,27 @@ export function AddDocument() {
     setStep({ s: 'done', r: added, late: true });
   }
 
+  const titled = ['lab', 'date', 'review', 'adding'].includes(step.s);
   return (
     <>
       <input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.heic" hidden
         onChange={e => { const f = e.target.files?.[0]; if (f) { file.current = f; setRows({}); setDetails({}); setEditDoc(false); setOpen(true); void review({ file: f }); } }} />
       <button className="chipbtn" onClick={() => input.current?.click()}>Add a document</button>
       {open && (
-        <dialog className="surface addlab adddoc" ref={el => { if (el && !el.open) el.showModal(); }} onCancel={e => { if (step.s === 'adding') e.preventDefault(); else close(); }}>
+        <dialog className="surface addlab adddoc" aria-labelledby={titled ? 'adddoc-title' : undefined} aria-label={titled ? undefined : 'Add a document'} ref={el => { if (el && !el.open) el.showModal(); }} onCancel={e => { if (step.s === 'adding') e.preventDefault(); else close(); }}>
           {step.s === 'reading' && <>
             <p className="muted">{step.date ? `Comparing what was read with the record as of ${fmtDate(step.date)}…` : `Reading ${file.current?.name}… (about half a minute)`}</p>
             <div className="addlab-actions"><button className="chipbtn ghost" onClick={close}>Cancel</button></div>
           </>}
 
           {step.s === 'lab' && <>
-            <h2>{step.name}</h2>
+            <h2 id="adddoc-title">{step.name}</h2>
             <p>This is a lab report. Add it from <a href={href('/labs')} onClick={close}>Labs</a>.</p>
             <div className="addlab-actions"><button className="chipbtn ghost" onClick={close}>Close</button></div>
           </>}
 
           {step.s === 'date' && <>
-            <h2>{step.r.doc.title || file.current?.name}</h2>
+            <h2 id="adddoc-title">{step.r.doc.title || file.current?.name}</h2>
             <p className="addlab-warn">{step.r.error}</p>
             {step.r.proposals.length > 0 && <p className="muted small">{count(step.r.proposals.length, 'change')} read from it {step.r.proposals.length === 1 ? 'is' : 'are'} compared with the record as of the date you choose.</p>}
             <label className="addlab-date">Document date <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
@@ -250,11 +255,11 @@ export function AddDocument() {
             const dated = date === docDate && !checking;
             const kept = r.kept.length;
             return <>
-              <h2>{d.title || r.name}</h2>
+              <h2 id="adddoc-title">{d.title || r.name}</h2>
               <p className="adddoc-meta">
                 {cap(d.kind ?? 'document')} · <input type="date" aria-label="The document's date" value={date} disabled={busy || r.known} onChange={e => setDate(e.target.value)} />
                 {d.author && <> · {d.author}</>}{d.issuer && d.issuer !== d.author && <> · {d.issuer}</>}
-                {!r.known && <> · <button className="adddoc-edit" aria-pressed={editDoc} disabled={busy} onClick={() => setEditDoc(o => !o)}>Edit</button></>}
+                {!r.known && <> · <button className="adddoc-edit" aria-pressed={editDoc} aria-label="Edit the document's details" disabled={busy} onClick={() => setEditDoc(o => !o)}>Edit</button></>}
               </p>
               {editDoc && !r.known && <fieldset className="adddoc-fields" disabled={busy}>
                 <label>Kind<select value={d.kind ?? ''} onChange={e => setDetails(x => ({ ...x, kind: (e.target.value || null) as DocDetails['kind'] }))}>
@@ -283,7 +288,7 @@ export function AddDocument() {
                       return <div key={p.n} className={`adddoc-row${x.off ? ' off' : ''}`}>
                         <input type="checkbox" checked={!x.off} onChange={e => put(p.n, { off: !e.target.checked })} aria-label={`Add: ${says}`} />
                         <span className="adddoc-says">{says}</span>
-                        <button className="adddoc-edit" aria-pressed={!!x.open} onClick={() => put(p.n, { open: !x.open })}>Edit</button>
+                        <button className="adddoc-edit" aria-pressed={!!x.open} aria-label={`Edit: ${says}`} onClick={() => put(p.n, { open: !x.open })}>Edit</button>
                         <small>“{p.quote}”</small>
                         {settling && <div className="adddoc-settle" role="radiogroup" aria-label="How to settle it">
                           <label><input type="radio" name={`settle-${p.n}`} checked={x.settle === 'document'} onChange={() => put(p.n, { settle: 'document' })} />Use {mine}</label>
@@ -329,7 +334,7 @@ export function AddDocument() {
           {step.s === 'done' && <>
             <p><b>Added to the record: {count(step.r.added, 'change')}.</b></p>
             <p className="muted small">{step.r.file} is with your documents. {step.late ? 'This page has not seen it yet. Reload it.' : 'Updating this page…'}</p>
-            {step.late && <div className="addlab-actions"><button className="chipbtn" onClick={() => location.reload()}>Reload</button><button className="chipbtn ghost" onClick={close}>Close</button></div>}
+            <div className="addlab-actions">{step.late ? <button className="chipbtn" onClick={() => location.reload()}>Reload</button> : <button className="chipbtn ghost" onClick={close}>Close</button>}</div>
           </>}
 
           {step.s === 'error' && <>
