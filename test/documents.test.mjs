@@ -81,9 +81,15 @@ before(async () => {
   rxPdf = pdf('receta', RX);
 });
 
-after(() => { for (const p of procs) p.kill(); rmSync(tmp, { recursive: true, force: true }); });
+// the uploads this test made and the helper keeps (one waiting for a date, one whose add was refused) go with it
+const made = new Set();
+after(() => { for (const p of procs) p.kill(); for (const id of made) rmSync(join(UPLOADS, id), { recursive: true, force: true }); rmSync(tmp, { recursive: true, force: true }); });
 
-const post = (path, body, headers = {}, base = intake) => fetch(`${base}${path}`, { method: 'POST', headers: { Origin: ORIGIN, ...headers }, body });
+async function post(path, body, headers = {}, base = intake) {
+  const r = await fetch(`${base}${path}`, { method: 'POST', headers: { Origin: ORIGIN, ...headers }, body });
+  try { const j = await r.clone().json(); if (typeof j.id === 'string' && /^[0-9a-f-]{36}$/.test(j.id)) made.add(j.id); } catch { /* not JSON */ }
+  return r;
+}
 const upload = async (file, name, { type = 'application/pdf', query = '', base } = {}) =>
   post(`/intake/document/review${query}`, await readFile(file), { 'Content-Type': type, 'X-File-Name': encodeURIComponent(name) }, base);
 const asJson = (path, body, base) => post(path, JSON.stringify(body), { 'Content-Type': 'application/json' }, base);
