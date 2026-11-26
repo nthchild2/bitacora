@@ -81,6 +81,8 @@ export interface DocReview {
   known: boolean; same_as: string | null;
   /** lines left out when this document was added before, not proposed again */
   left_out_before: number;
+  /** a word for the person about the document as a whole: a photo the reader takes for a lab report, whose values go to Labs from its PDF */
+  note?: string | null;
 }
 /** The review's answer for a PDF the lab reader reads: it goes to the lab report review instead, which takes the file again (nothing is kept). */
 export interface DocLab { lab: true; name: string }
@@ -92,6 +94,9 @@ export interface DocNeedsDate { id: string; error: string; needs: 'date'; doc: D
 export interface DocChoice { n: number; take: boolean; fields?: Record<string, DocValue>; settle?: 'document' | 'on_file' }
 /** The add's answer: how many proposals were taken, and the name the document is kept under. */
 export interface DocAdded { added: number; file: string }
+/** The add's refusal (status 422) when a line taken disagrees with the record and isn't settled, as an edit can make one: each such
+ *  proposal compared again with its edited fields. The panel moves them to To settle, with no choice made; the upload is kept. */
+export interface DocToSettle { error: string; settle: Pick<DocProposal, 'n' | 'kind' | 'fields' | 'quote' | 'compare' | 'on_file' | 'says'>[] }
 /** A test a document ordered (/api/studies `orders`): open (ordered, not registered), registered when a result for it arrived, or cleared. */
 export interface Order { test: string; by: string | null; date: string | null; file: string | null; state: 'open' | 'registered' | 'cleared'; registeredBy: string | null; registeredOn: string | null }
 /** A hand edit to the record that says something else than an entry confirmed from a document (/api/documents `settle`). */

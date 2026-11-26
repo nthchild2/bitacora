@@ -148,6 +148,16 @@ test('a document is reviewed, added, and its order cleared', { skip }, async () 
   assert.equal(bad.status, 422, await bad.clone().text());
   assert.match((await bad.json()).error, /YYYY-MM-DD/);
   assert.deepEqual(readdirSync(join(UPLOADS, rev.id)).sort(), ['reading.json', 'receta.pdf', 'review.json']);
+  // an edit that makes the surgery disagree with the record (on file as 2009): the add is refused with that line compared again, for the
+  // panel to move under To settle, and the upload waits on
+  const edited = await asJson('/intake/document/add', { id: rev.id, doc: rev.doc,
+    choices: rev.proposals.map(p => ({ n: p.n, take: true, ...(p.kind === 'procedure' ? { fields: { date: '2010-05-01' } } : {}) })) });
+  assert.equal(edited.status, 422, await edited.clone().text());
+  const refused = await edited.json();
+  assert.match(refused.error, /Choose how to settle it/);
+  assert.deepEqual(refused.settle.map(p => [p.kind, p.compare, p.fields.date, p.on_file?.date, p.says]),
+    [['procedure', 'disagrees', '2010-05-01', '2009', 'Appendectomy: document says 2010-05-01, the record has 2009']]);
+  assert.ok(existsSync(join(UPLOADS, rev.id, 'receta.pdf')));
   const add = await asJson('/intake/document/add', { id: rev.id, doc: rev.doc, choices: rev.proposals.map(p => ({ n: p.n, take: true })) });
   assert.equal(add.status, 200, await add.clone().text());
   assert.deepEqual(await add.json(), { added: 3, file: 'receta.pdf' });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { post } from '../lib/intake';
 import { fmtDate, href } from 'vault-kit/ui';
-import type { DocAdded, DocChoice, DocDetails, DocKind, DocNeedsDate, DocProposal, DocReview, DocValue } from '../lib/api';
+import type { DocAdded, DocChoice, DocDetails, DocKind, DocNeedsDate, DocProposal, DocReview, DocToSettle, DocValue } from '../lib/api';
 
 // choose: nothing picked · reading: the helper is reading the file (about half a minute), or with a date comparing what it read again
 // review: what it would add, waiting for choices and a yes; `checking` while it is compared again as of a changed date
@@ -82,7 +82,8 @@ function sides(p: DocProposal, row: Row, docDate: string): [string, string] {
     if (dose(v('dose')) && dose(o.dose) && dose(v('dose')) !== dose(o.dose)) return [v('dose'), str(o.dose)];
     return [`from ${day(v('start') || docDate)}`, `from ${day(o.start)}`];
   }
-  if (p.kind === 'procedure') return [day(v('date') || docDate), day(o.date)];
+  // a procedure the document gives no date for stays undated: it is never given the document's
+  if (p.kind === 'procedure') return [v('date') ? day(v('date')) : 'date unknown', o.date ? day(o.date) : 'no date'];
   if (p.kind === 'vital') {
     const differs = (k: string) => v(k) !== '' && o[k] != null && Math.abs(Number(v(k)) - Number(o[k])) > 1e-9;
     const mine: string[] = [], theirs: string[] = [];
@@ -111,16 +112,28 @@ export function AddDocument() {
   // Each review or add takes a number; an answer that arrives after the panel was closed or a newer review asked for is dropped.
   const run = useRef(0);
   const ctl = useRef<AbortController | null>(null);
+  // the helper's upload of this document, from the review that named it until it is added or dropped, and whether an add is running
+  const upload = useRef<string | null>(null);
+  const addingNow = useRef(false);
+  // Cancel leaves nothing behind: an upload no add is running for is dropped by the helper (a review still running for it is stopped).
+  // A first reading cancelled before it answered has no id yet: aborting its request stops it, and the helper drops that upload itself
+  const cancel = (id: string) => void post(`/intake/document/cancel?id=${encodeURIComponent(id)}`, {});
+  const drop = () => {
+    const id = upload.current;
+    if (!id || addingNow.current) return;
+    upload.current = null;
+    cancel(id);
+  };
 
   const close = () => {
     // once added, the page must still show the new document: the panel goes and the wait goes on, reloading when the API has it (at once
     // when it gave up waiting)
     if (step.s === 'done') { if (step.late) return location.reload(); setOpen(false); if (input.current) input.current.value = ''; return; }
-    run.current++; ctl.current?.abort(); setOpen(false); setStep({ s: 'choose' }); setDate(''); setRows({}); setDetails({}); setEditDoc(false);
+    run.current++; ctl.current?.abort(); drop(); setOpen(false); setStep({ s: 'choose' }); setDate(''); setRows({}); setDetails({}); setEditDoc(false);
     file.current = null; if (input.current) input.current.value = '';
   };
-  // leaving the screen drops whatever is still to come: a late answer, and the wait to reload after an add
-  useEffect(() => () => { run.current++; ctl.current?.abort(); }, []);
+  // leaving the screen drops whatever is still to come: a late answer, the wait to reload after an add, and an upload not added
+  useEffect(() => () => { run.current++; ctl.current?.abort(); drop(); }, []);
   const row = (n: number): Row => rows[n] ?? {};
   const put = (n: number, x: Partial<Row>) => setRows(m => ({ ...m, [n]: { ...m[n], ...x } }));
 
@@ -129,12 +142,17 @@ export function AddDocument() {
     const me = ++run.current;
     ctl.current?.abort(); ctl.current = new AbortController();
     const signal = ctl.current.signal, prev = from?.s === 'review' ? from.r : null;
-    if ('file' in how) setStep({ s: 'reading' });
+    if ('file' in how) { drop(); setStep({ s: 'reading' }); }
     else setStep(prev ? { s: 'review', r: prev, checking: how.date } : { s: 'reading', date: how.date });
     const { ok, status, body } = 'file' in how
       ? await post('/intake/document/review', { headers: { 'Content-Type': typeOf(how.file), 'X-File-Name': encodeURIComponent(how.file.name) }, body: how.file, signal })
       : await post(`/intake/document/review?id=${encodeURIComponent(how.id)}&date=${how.date}`, { signal });
-    if (me !== run.current) return;
+    // an answer that comes too late: an upload it names that the panel no longer holds (it was closed, or another file chosen) is dropped
+    if (me !== run.current) { if (typeof body.id === 'string' && body.id !== upload.current) cancel(body.id); return; }
+    // the helper keeps an upload it answered with an id (a review, or one waiting for its date); a lab report, an expired upload or a
+    // first reading that failed is gone; a failed second review keeps its upload
+    if (typeof body.id === 'string') upload.current = body.id;
+    else if ((ok && body.lab === true) || status === 404 || 'file' in how) upload.current = null;
     if (ok && body.lab === true) return setStep({ s: 'lab', name: body.name });
     if (ok) {
       const r = body as DocReview;
@@ -174,12 +192,25 @@ export function AddDocument() {
   async function add(r: DocReview) {
     const me = ++run.current;
     setStep({ s: 'adding', r });
+    addingNow.current = true;
     const { ok, status, body } = await post('/intake/document/add', {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id, doc: docOf(r), choices: choicesOf(r) }),
-    });
-    if (me !== run.current) return;
-    // a refused add keeps the upload, so the review stays to change the choices and add again; an expired one is gone
-    if (!ok) return setStep(status === 404 ? { s: 'error', msg: body.error } : { s: 'review', r, note: body.error });
+    }).finally(() => { addingNow.current = false; });
+    if (ok || status === 404) upload.current = null;
+    if (me !== run.current) return drop();   // the screen was left during the add: an upload it refused is dropped
+    if (!ok && status === 404) return setStep({ s: 'error', msg: body.error });
+    // an edit that makes a line disagree with the record: the add answers with those lines compared again, and they move to To settle
+    // with no choice made (the fields keep the person's edits, which are sent again with the choice)
+    const settle = !ok && Array.isArray(body.settle) ? (body as DocToSettle).settle : [];
+    if (settle.length) {
+      const by = new Map(settle.map(q => [q.n, q]));
+      setRows(m => { const out = { ...m }; for (const n of by.keys()) out[n] = { ...out[n], settle: undefined }; return out; });
+      return setStep({ s: 'review', note: settle.length === 1 ? 'Your edit now differs from the record: choose how to settle it under To settle.'
+        : 'Your edits now differ from the record: choose how to settle them under To settle.',
+        r: { ...r, proposals: r.proposals.map(p => { const q = by.get(p.n); return q ? { ...p, compare: q.compare, on_file: q.on_file, says: q.says } : p; }) } });
+    }
+    // a refused add keeps the upload, so the review stays to change the choices and add again
+    if (!ok) return setStep({ s: 'review', r, note: body.error });
     const added = body as DocAdded;
     setStep({ s: 'done', r: added, late: false });
     // The page caches /api/documents for its life, so look at it directly until the new document shows, then reload.
@@ -255,6 +286,7 @@ export function AddDocument() {
                 {!checking && !isDate(date) && <> · Choose the document's date.</>}</p>
               {r.known && <p className="addlab-warn">Already in the vault{r.same_as ? ` as ${r.same_as}` : ''}.</p>}
               {r.unread.parts > 0 && <p className="addlab-warn">{r.unread.parts} of {r.unread.of} parts could not be read.</p>}
+              {r.note && <p className="addlab-warn">{r.note}</p>}
 
               <fieldset className="adddoc-list" disabled={busy || r.known}>
                 {GROUPS.map(([title, is]) => {
