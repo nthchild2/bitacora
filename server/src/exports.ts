@@ -15,7 +15,7 @@ export const MAX_EXPORT_BYTES = 16 * 1024 ** 3;
 const BATCH = /^exports-[0-9a-f-]{36}$/;
 const ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2}$|^UTC$/;
 /** The steps intake.py runs, as its --json mode names them on stderr ("Running <script>"). */
-const STEPS = 8;
+const STEPS = 9;
 
 export interface ExportFile { name: string; kind: 'apple' | 'cpap' | 'cpap_earlier' | 'fit'; label: string; bytes: number }
 /** Kinds of which a vault takes one: intake reads several CPAP cards (the newest is read, the others fill older nights) and copies. */
