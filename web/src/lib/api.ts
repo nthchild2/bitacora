@@ -103,3 +103,35 @@ export interface DocToSettle { error: string; settle: Pick<DocProposal, 'n' | 'k
 export interface Order { test: string; by: string | null; date: string | null; file: string | null; state: 'open' | 'registered' | 'cleared'; registeredBy: string | null; registeredOn: string | null }
 /** A hand edit to the record that says something else than an entry confirmed from a document (/api/documents `settle`). */
 export interface ToSettle { kind: string; topic: string; onFile: string | null; document: string | null; file: string }
+
+// ---- About you, the guided flow (the intake helper's /intake/about/*, from the pipeline's tell.py)
+/** Which entry: its kind, its key in the flow, and its name when a question is about it. */
+export interface AboutEntryRef { kind: string; key: string; name?: string }
+/** A question the flow asks. Without an entry it is a section's opening question, answered in words and read. */
+export interface AboutQuestion {
+  entry: AboutEntryRef | null; field: string | null; type: 'text' | 'number' | 'date' | 'choice' | 'grid' | 'read'; question: string;
+  choices?: string[]; rows?: string[];
+}
+/** One thing the person added: its fields, which dates are approximate, which fields they said they don't know, and one plain line. */
+export interface AboutEntry { kind: string; key: string; fields: Record<string, string | null>; approx: string[]; unknown: string[]; said: string; says: string }
+export interface AboutSection {
+  id: string; title: string; state: 'done' | 'partly' | 'not started'; opening: string; answered: boolean;
+  next: AboutQuestion | null; note: string | null; entries: AboutEntry[];
+}
+/** Every section, the facts the exports gave, and how far the vault is behind the answers (seq against built_seq). */
+export interface AboutState {
+  sections: AboutSection[]; device: { key: string; label: string; value: string; source: string }[];
+  seq: number; built_seq: number; rebuilding: boolean; rebuild_error: string | null;
+}
+/** One thing read from an answer, with the words it comes from and how it compares with what is there. */
+export interface SaidProposal {
+  n: number; kind: string; section: string; fields: Record<string, string | null>; approx: string[]; quote: string;
+  compare: 'new' | 'matches' | 'upgrades' | 'changes' | 'disagrees';
+  on_file: { key: string; fields: Record<string, string | null>; from: Record<string, string>; in_flow: boolean } | null; says: string;
+}
+/** An answer read, waiting for the person's choices: the helper keeps it under `id` until it is added or cancelled. */
+export interface SaidReview {
+  id: string; section: string; question: string; said: string; chars: number; text: string; proposals: SaidProposal[];
+  dropped: number; not_found: unknown[]; unread: { parts: number; of: number; sections: string[] };
+}
+export interface SaidChoice { n: number; take: boolean; fields?: Record<string, string | number | null>; settle?: 'said' | 'on_file' }

@@ -19,6 +19,7 @@ import { Insights } from './screens/Insights';
 import { Visit } from './screens/Visit';
 import { Workouts } from './screens/Workouts';
 import { Activity } from './screens/Activity';
+import { About } from './screens/About';
 import { Vaults, helper, openVault, type VaultInfo } from './screens/Vaults';
 import { DocPanel } from './components/DocPanel';
 import { ScreenBoundary } from './components/ScreenBoundary';
@@ -28,7 +29,7 @@ const NAV: NavGroup[] = [
   { label: 'Your body', items: [{ path: '/sleep', label: 'Sleep', icon: 'moon' }, { path: '/heart', label: 'Heart', icon: 'heart' }, { path: '/body', label: 'Body', icon: 'scale' }, { path: '/mind', label: 'Mind', icon: 'mind' }, { path: '/workouts', label: 'Workouts', icon: 'steps' }, { path: '/activity', label: 'Activity', icon: 'rings' }, { path: '/labs', label: 'Labs', icon: 'flask' }, { path: '/medications', label: 'Medications', icon: 'pill' }, { path: '/imaging', label: 'Imaging', icon: 'scan' }] },
   { label: 'Records', items: [{ path: '/records', label: 'Documents', icon: 'doc' }, { path: '/summary', label: 'Profile', icon: 'user' }, { path: '/data', label: 'All data', icon: 'table' }, { path: '/vaults', label: 'Vaults', icon: 'user' }] },
 ];
-const PATHS = [...NAV.flatMap(g => g.items.map(n => n.path)), '/visit', '/imaging/3d'];
+const PATHS = [...NAV.flatMap(g => g.items.map(n => n.path)), '/visit', '/imaging/3d', '/about'];
 
 export function App() {
   const route = useRoute('/today');
@@ -71,6 +72,7 @@ export function App() {
       {overview && route.path === '/data' && <DataBrowser route={route} />}
       {overview && route.path === '/records' && <Records route={route} overview={overview} />}
       {route.path === '/vaults' && <Vaults />}
+      {overview && route.path === '/about' && <About />}
       {overview && !PATHS.includes(route.path) && <div className="page"><h1>Not found</h1><p className="muted">There is no screen at this address.</p></div>}
       </ScreenBoundary>
     </Shell>
