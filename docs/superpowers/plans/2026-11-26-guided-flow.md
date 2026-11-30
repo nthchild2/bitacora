@@ -26,16 +26,16 @@
 **Spec:** `docs/superpowers/specs/2026-11-26-guided-flow-design.md` (bitacora, branch `guided-flow`, commit f8fd18d). Read it before starting any task. The 6.2 plan (`docs/superpowers/plans/2026-11-25-document-reading.md`) shows the patterns this one reuses.
 
 **Repositories and branches:**
-- Tasks 1–8 are in `~/Claude/vault-pipeline`, on a new branch `guided-flow` cut from `main` (6e68fbf).
-- Tasks 9–12 are in `~/Claude/bitacora`, on the existing branch `guided-flow`.
+- Tasks 1–8 are in `~/Claude/Projects/HealthDatabase/vault-pipeline`, on a new branch `guided-flow` cut from `main` (6e68fbf).
+- Tasks 9–12 are in `~/Claude/Projects/HealthDatabase/bitacora`, on the existing branch `guided-flow`.
 - Task 13 is a manual run across both.
 
 ## Global Constraints
 
 - **Where things run:** everything runs on Carlos's Mac, never in the cloud.
 - **Node:** always 26. Run `eval "$(fnm env)"; fnm use 26` before any `npm` command.
-- **Pipeline tests:** `cd ~/Claude/vault-pipeline && python3 -I testvault/test_build.py`. All 72 existing tests keep passing.
-- **App tests:** `cd ~/Claude/bitacora && npm test`, with `VAULT_PIPELINE` set in `.env`. All 44 existing tests keep passing, and the typecheck (`npm run typecheck`) stays clean.
+- **Pipeline tests:** `cd ~/Claude/Projects/HealthDatabase/vault-pipeline && python3 -I testvault/test_build.py`. All 72 existing tests keep passing.
+- **App tests:** `cd ~/Claude/Projects/HealthDatabase/bitacora && npm test`, with `VAULT_PIPELINE` set in `.env`. All 44 existing tests keep passing, and the typecheck (`npm run typecheck`) stays clean.
 - **Python:** the pipeline's Python is standard library only, and every script runs with `python3 -I`. The `.gitignore` is an allowlist, and `pipeline/*/*.py`, `pipeline/*/*.swift`, `loaders/*.py` and `testvault/*.py` are already allowed.
 - **Apple's model:** reading uses Apple's on-device model, created with `SystemLanguageModel(guardrails: .permissiveContentTransformations)`.
   - Text is sent in parts of at most 3,000 characters, split at line ends (`readers.chunks`).
@@ -900,7 +900,7 @@ git commit -m "tell.py: the guided flow's command (plan 6.3)" -m "Co-Authored-By
 Run:
 
 ```bash
-cd ~/Claude/vault-pipeline && t=$(mktemp -d) && QUIET=1 python3 -I testvault/make.py $t/p --new
+cd ~/Claude/Projects/HealthDatabase/vault-pipeline && t=$(mktemp -d) && QUIET=1 python3 -I testvault/make.py $t/p --new
 ```
 
 Then run `tell.py --read --json` for `medicines` with `MEDS`, for `conditions` with "Tengo hipotiroidismo desde 2021 y sospecho que tengo apnea del sueño", and for `paste` with about 3,000 characters of a made-up history. Use `VAULT_HOME=$t/p/person`, and leave `VAULT_READER` unset.
@@ -1164,7 +1164,7 @@ This is the spec's manual test. Run it with Carlos once Tasks 1–12 are in and 
 
 - [ ] **Step 1: Build a vault from his exports**
 
-Build it in Vaults from the zips in `~/Claude/HealthDatabase/originals/archive/`: apple-health, google-fit, cpap-card and cpap-earlier.
+Build it in Vaults from the zips in `~/Claude/Projects/HealthDatabase/originals/archive/`: apple-health, google-fit, cpap-card and cpap-earlier.
 
 - [ ] **Step 2: Go through the flow as if new**
 
