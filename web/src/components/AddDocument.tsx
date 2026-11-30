@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { post } from '../lib/intake';
 import { fmtDate, href } from 'vault-kit/ui';
 import type { DocAdded, DocChoice, DocDetails, DocKind, DocNeedsDate, DocProposal, DocReview, DocToSettle, DocValue } from '../lib/api';
+import { Proposals, changed, day, value, type ProposalRow } from './Proposals';
 
 // choose: nothing picked · reading: the helper is reading the file (about half a minute), or with a date comparing what it read again
 // review: what it would add, waiting for choices and a yes; `checking` while it is compared again as of a changed date
@@ -17,8 +18,8 @@ type Step =
   | { s: 'done'; r: DocAdded; late: boolean }
   | { s: 'error'; msg: string };
 
-/** One proposal as the person leaves it: unticked, its edit open, the values typed into it (by field), how it is settled. */
-interface Row { off?: boolean; open?: boolean; vals?: Record<string, string>; settle?: 'document' | 'on_file' }
+/** One proposal as the person leaves it (see Proposals): unticked, its edit open, the values typed into it, how it is settled. */
+type Row = ProposalRow;
 type Details = Pick<DocDetails, 'kind' | 'title' | 'author' | 'issuer'>;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,8 +27,6 @@ const isDate = (d: string) => DAY.test(d) && d >= '1900';
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const str = (v: DocValue | undefined) => (v == null ? '' : String(v));
-/** A date as the app shows it; a year or a month (a surgery's, a condition's) or a date with a time stays as written. */
-const day = (v: DocValue | undefined) => { const s = str(v); return DAY.test(s) ? fmtDate(s) : s; };
 const num = (v: DocValue | undefined) => (v == null || v === '' ? '–' : String(Math.round(Number(v) * 10) / 10));
 const dose = (s: DocValue | undefined) => str(s).toLowerCase().replace(/μ/g, 'µ').replace(/mcg/g, 'µg').replace(/\s+/g, '');
 
@@ -48,8 +47,6 @@ const FIELDS: Record<DocKind, [string, string][]> = {
   vital: [['time', 'When'], ['systolic', 'Systolic (mmHg)'], ['diastolic', 'Diastolic (mmHg)'], ['pulse', 'Pulse (bpm)'], ['temp_c', 'Temperature (°C)'], ['weight_kg', 'Weight (kg)'], ['height_cm', 'Height (cm)']],
   order: [['test', 'Test'], ['by', 'Ordered by'], ['date', 'Date']],
 };
-const DATES = new Set(['start', 'stop', 'date', 'since', 'time']);
-const NUMBERS = new Set(['systolic', 'diastolic', 'pulse', 'temp_c', 'weight_kg', 'height_cm']);
 const STATUS = ['active', 'being looked into', 'past'];
 const KINDS = ['clinical note', 'prescription', 'imaging report', 'procedure report', 'other'];
 const KEPT: Record<string, string> = { finding: 'Finding', recommendation: 'Recommendation', note: 'Note' };
@@ -57,18 +54,6 @@ const KEPT: Record<string, string> = { finding: 'Finding', recommendation: 'Reco
 const TYPES: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic' };
 const typeOf = (f: File) => (Object.values(TYPES).includes(f.type) ? f.type : TYPES[f.name.split('.').pop()?.toLowerCase() ?? ''] ?? f.type);
 
-/** A field's value with the person's edit, if any, as text. */
-const value = (p: DocProposal, row: Row, k: string) => (row.vals?.[k] !== undefined ? row.vals[k].trim() : str(p.fields[k]));
-/** The fields the person changed, in the record's form (a measurement a number, an emptied field null), or null when none was. */
-function changed(p: DocProposal, row: Row): Record<string, DocValue> | null {
-  const out: Record<string, DocValue> = {};
-  for (const [k, raw] of Object.entries(row.vals ?? {})) {
-    const v = raw.trim();
-    if (v === str(p.fields[k])) continue;
-    out[k] = v === '' ? null : NUMBERS.has(k) && Number.isFinite(Number(v)) ? Number(v) : v;
-  }
-  return Object.keys(out).length ? out : null;
-}
 /** A medication whose stop date, as edited, is before its start (the document's date when it gives none). */
 function backwards(p: DocProposal, row: Row, docDate: string) {
   if (p.kind !== 'medication') return false;
@@ -185,7 +170,7 @@ export function AddDocument() {
 
   const docOf = (r: DocReview): DocDetails => ({ ...r.doc, ...details, date: r.doc.date });
   const choicesOf = (r: DocReview): DocChoice[] => r.proposals.filter(p => !row(p.n).off).map(p => {
-    const fields = changed(p, row(p.n)), settle = p.compare === 'disagrees' ? row(p.n).settle : undefined;
+    const fields = changed(p, row(p.n)), settle = p.compare === 'disagrees' ? (row(p.n).settle as DocChoice['settle']) : undefined;
     return { n: p.n, take: true, ...(fields ? { fields } : {}), ...(settle ? { settle } : {}) };
   });
 
@@ -290,43 +275,9 @@ export function AddDocument() {
               {!r.known && !!r.unreadable_originals && <p className="addlab-warn">{r.unreadable_originals === 1 ? "1 file under the originals couldn't be read"
                 : `${r.unreadable_originals} files under the originals couldn't be read`}, so this document may be in the vault already.</p>}
 
-              <fieldset className="adddoc-list" disabled={busy || r.known}>
-                {GROUPS.map(([title, is]) => {
-                  const ps = r.proposals.filter(is);
-                  if (!ps.length) return null;
-                  const settling = title === 'To settle';
-                  return <div key={title} className="adddoc-group">
-                    <h3>{title}</h3>
-                    {ps.map(p => {
-                      const x = row(p.n), edited = changed(p, x), [mine, theirs] = settling ? sides(p, x, docDate) : ['', ''];
-                      const says = (p.says || str(p.fields.name ?? p.fields.test) || cap(p.kind)).replace(/\b\d{4}-\d{2}-\d{2}\b/g, s => fmtDate(s));
-                      return <div key={p.n} className={`adddoc-row${x.off ? ' off' : ''}`}>
-                        <input type="checkbox" checked={!x.off} onChange={e => put(p.n, { off: !e.target.checked })} aria-label={`Add: ${says}`} />
-                        <span className="adddoc-says">{says}</span>
-                        <button className="adddoc-edit" aria-pressed={!!x.open} aria-label={`Edit: ${says}`} onClick={() => put(p.n, { open: !x.open })}>Edit</button>
-                        <small>“{p.quote}”</small>
-                        {settling && <div className="adddoc-settle" role="radiogroup" aria-label="How to settle it">
-                          <label><input type="radio" name={`settle-${p.n}`} checked={x.settle === 'document'} onChange={() => put(p.n, { settle: 'document' })} />Use {mine}</label>
-                          <label><input type="radio" name={`settle-${p.n}`} checked={x.settle === 'on_file'} onChange={() => put(p.n, { settle: 'on_file' })} />Keep {theirs}</label>
-                        </div>}
-                        {x.open && <div className="adddoc-fields">
-                          {FIELDS[p.kind].map(([k, label]) => {
-                            const v = value(p, x, k), was = str(p.fields[k]);
-                            const set = (s: string) => put(p.n, { vals: { ...x.vals, [k]: s } });
-                            return <label key={k}>{label}{k === 'status'
-                              ? <select value={v} onChange={e => set(e.target.value)}>{!STATUS.includes(v) && <option value="">—</option>}{STATUS.map(s => <option key={s} value={s}>{cap(s)}</option>)}</select>
-                              : <input type={DATES.has(k) ? (was === '' || DAY.test(was) ? 'date' : 'text') : NUMBERS.has(k) ? 'number' : 'text'} step={NUMBERS.has(k) ? 'any' : undefined}
-                                  value={v} onChange={e => set(e.target.value)} />}</label>;
-                          })}
-                        </div>}
-                        {!x.off && backwards(p, x, docDate) && <em>The stop date is before the start.</em>}
-                        {edited && !backwards(p, x, docDate) && <em className="calm">Changed: it is compared with the record again when added.</em>}
-                      </div>;
-                    })}
-                  </div>;
-                })}
-                {!r.proposals.length && <p className="muted small">Nothing was read that changes the record.</p>}
-              </fieldset>
+              <Proposals proposals={r.proposals} groups={GROUPS} fields={FIELDS} choices={{ status: STATUS }} rows={rows} put={put}
+                sides={(p, x) => sides(p, x, docDate)} settleValues={['document', 'on_file']} disabled={busy || r.known}
+                warn={(p, x) => (backwards(p, x, docDate) ? 'The stop date is before the start.' : null)} empty="Nothing was read that changes the record." />
 
               {kept > 0 && <details className="adddoc-kept">
                 <summary className="muted small">{kept} more line{kept === 1 ? ' was' : 's were'} read but not used (notes and findings) <i>▸</i></summary>
