@@ -25,7 +25,7 @@ export function Summary() {
 
   return (
     <div className="page">
-      <PageHead title="Profile"><BasisLegend used={used} /></PageHead>
+      <PageHead title="Profile"><a className="chipbtn" href={href('/about')}>Tell us about you</a><BasisLegend used={used} /></PageHead>
 
       <div className="cols-hero">
         <section className="surface hero pf-hero">

@@ -14,7 +14,7 @@ const GROUPS: { key: string; label: string; kinds: string[] }[] = [
   { key: 'labs', label: 'Tests and labs', kinds: ['lab'] },
   { key: 'imaging', label: 'Imaging', kinds: ['imaging'] },
   { key: 'meds', label: 'Medications', kinds: ['medication', 'treatment'] },
-  { key: 'health', label: 'Diagnoses and events', kinds: ['diagnosis', 'illness', 'injury', 'procedure'] },
+  { key: 'health', label: 'Diagnoses and events', kinds: ['diagnosis', 'illness', 'injury', 'procedure', 'other'] },
   { key: 'sleep', label: 'Sleep', kinds: ['sleep'] },
   { key: 'docs', label: 'Other documents', kinds: ['document'] },
   { key: 'paper', label: 'Insurance and invoices', kinds: ['paperwork'] },

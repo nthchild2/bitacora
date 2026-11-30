@@ -51,6 +51,10 @@ export const routes: Record<string, Handler> = {
       name: v.has('profile_facts') ? (one(v.db, "SELECT value FROM profile_facts WHERE key = 'name'")?.value ?? null) : null,
       followups: attention(v).notes,
       coverage,
+      // how much of the record is what the person said: the rows marked reported, and the tables only they fill. None means nobody
+      // has told the vault anything yet, and the app offers About you
+      reported: ['conditions', 'treatments', 'surgeries', 'care_team', 'profile_facts'].reduce((n, t) => n + (v.has(t) ? Number(one(v.db, `SELECT count(*) AS n FROM ${t} WHERE basis = 'reported'`)?.n ?? 0) : 0), 0)
+        + ['symptoms', 'reported_lists'].reduce((n, t) => n + (v.has(t) ? Number(one(v.db, `SELECT count(*) AS n FROM ${t}`)?.n ?? 0) : 0), 0),
     };
   },
 

@@ -27,10 +27,12 @@ export async function helper<T>(path: string, body?: unknown): Promise<{ ok: boo
   } catch { return { ok: false, status: 0, body: { error: GONE } as T & { error: string } }; }
 }
 
-/** Opens a vault and reloads the page, which keeps what it asked the API for its life. */
-export async function openVault(id: string) {
+/** Opens a vault and reloads the page, which keeps what it asked the API for its life; `then` is the screen to open it on. */
+export async function openVault(id: string, then?: string) {
   const r = await helper('/intake/vaults/open', { id });
-  if (r.ok) location.reload(); else alert(r.body.error);
+  if (!r.ok) return alert(r.body.error);
+  if (then) location.hash = '#' + then;
+  location.reload();
 }
 
 /** Sends one file to the helper with progress (fetch can't report an upload's progress). */
@@ -145,7 +147,8 @@ function NewVault({ onBuilt }: { onBuilt: () => void }) {
       {job?.state === 'done' && job.result && <div className="vault-done">
         <p><b>{job.result.name} is ready.</b> Read: {job.result.read.join('; ') || 'nothing'}. Home time zone: {job.result.home_time_zone}.</p>
         {job.result.left_out.length > 0 && <ul className="muted small">{job.result.left_out.map(x => <li key={x}>Left out: {x}</li>)}</ul>}
-        <div className="addlab-actions"><button className="chipbtn" onClick={() => openVault(job.result!.id)}>Open {job.result.name}</button>
+        <div className="addlab-actions"><button className="chipbtn" onClick={() => openVault(job.result!.id, '/about')}>Open and tell us about you</button>
+          <button className="chipbtn ghost" onClick={() => openVault(job.result!.id)}>Open {job.result.name}</button>
           <button className="chipbtn ghost" onClick={() => setJob(null)}>Start another</button></div>
       </div>}
       {job?.state === 'failed' && <p className="addlab-warn">The build stopped: {job.error}{job.needs === 'tz' ? ' Give the home time zone below and build again.' : ''}</p>}
@@ -174,7 +177,7 @@ function NewVault({ onBuilt }: { onBuilt: () => void }) {
         <div className="addlab-actions">
           <button className="chipbtn" disabled={!files.length || !name.trim() || busy || (askTz && !tz)} onClick={build}>Build the vault</button>
         </div>
-        <p className="muted small">Once it’s built, lab reports can be added from its Labs screen. Other documents, scans and your own history can’t be added in the app yet.</p>
+        <p className="muted small">Once it’s built, documents and lab reports can be added from its Documents and Labs screens, and your own history from About you.</p>
       </>}
     </section>
   );

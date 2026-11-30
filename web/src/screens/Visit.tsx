@@ -17,7 +17,7 @@ interface VisitData {
   studies: { date: string; type: string; name: string; result: string | null; file: string | null }[];
 }
 const SECTIONS: [string, string][] = [['conditions', 'Conditions'], ['current', 'Current treatment'], ['changes', 'Recent changes'], ['basics', 'Basics'], ['surgeries', 'Surgeries'], ['labs', 'Results out of range'],
-  ['studies', 'Recent studies'], ['followups', 'To raise'], ['symptoms', 'Symptoms'], ['goals', 'Goals'], ['wanted', 'Tests wanted'], ['unknowns', 'Still unknown'], ['discussed', 'Discussed, not taken'], ['ideas', 'Ideas being explored']];
+  ['studies', 'Recent studies'], ['followups', 'To raise'], ['symptoms', 'Symptoms'], ['goals', 'Goals'], ['questions', 'Questions to ask'], ['wanted', 'Tests wanted'], ['unknowns', 'Still unknown'], ['discussed', 'Discussed, not taken'], ['ideas', 'Ideas being explored']];
 const range = (lo: number | null, hi: number | null, d: number) => (lo != null && hi != null ? `${fmtNum(lo, d)}–${fmtNum(hi, d)}` : hi != null ? `up to ${fmtNum(hi, d)}` : lo != null ? `${fmtNum(lo, d)} or more` : '');
 
 export function Visit({ route }: { route: Route }) {
@@ -31,7 +31,7 @@ export function Visit({ route }: { route: Route }) {
   const basics = data.facts.filter(f => !['name', 'age', 'sex', 'birth_date'].includes(f.key));
   const has: Record<string, boolean> = {
     conditions: data.conditions.some(c => c.state !== 'past'), current: data.current.length > 0, changes: data.changes.length > 0, basics: basics.length > 0, surgeries: data.surgeries.length > 0, labs: data.labs.length > 0,
-    studies: data.studies.length > 0, followups: data.followups.length > 0, symptoms: data.symptoms.length > 0, goals: !!data.lists.goal?.length, wanted: !!data.lists.test_wanted?.length, unknowns: !!data.lists.unknown?.length,
+    studies: data.studies.length > 0, followups: data.followups.length > 0, symptoms: data.symptoms.length > 0, goals: !!data.lists.goal?.length, questions: !!data.lists.question?.length, wanted: !!data.lists.test_wanted?.length, unknowns: !!data.lists.unknown?.length,
     discussed: !!data.lists.discussed?.length, ideas: !!data.lists.idea?.length,
   };
   const on = (k: string) => has[k] && !hidden.has(k);
@@ -39,7 +39,7 @@ export function Visit({ route }: { route: Route }) {
   const Section = ({ k, children, wide }: { k: string; children: React.ReactNode; wide?: boolean }) => (!on(k) ? null : <section className={`vp-sec${wide ? ' wide' : ''}`}><h2>{SECTIONS.find(s => s[0] === k)![1]}</h2>{children}</section>);
   const size: Record<string, number> = {
     conditions: data.conditions.filter(c => c.state !== 'past').length, current: data.current.length, changes: data.changes.length, basics: basics.length, surgeries: data.surgeries.length, labs: data.labs.length,
-    studies: data.studies.length, followups: data.followups.length, symptoms: data.symptoms.reduce((n, x) => n + x.items.length, 0), goals: data.lists.goal?.length ?? 0, wanted: data.lists.test_wanted?.length ?? 0,
+    studies: data.studies.length, followups: data.followups.length, symptoms: data.symptoms.reduce((n, x) => n + x.items.length, 0), goals: data.lists.goal?.length ?? 0, questions: data.lists.question?.length ?? 0, wanted: data.lists.test_wanted?.length ?? 0,
     unknowns: data.lists.unknown?.length ?? 0, discussed: data.lists.discussed?.length ?? 0, ideas: data.lists.idea?.length ?? 0,
   };
   const shown = SECTIONS.filter(([k]) => on(k)).length, offered = SECTIONS.filter(([k]) => has[k]).length;
@@ -105,6 +105,7 @@ export function Visit({ route }: { route: Route }) {
           ))}</div>
         </Section>
         <List k="goals" items={data.lists.goal ?? []} />
+        <List k="questions" items={data.lists.question ?? []} />
         <List k="wanted" items={data.lists.test_wanted ?? []} />
         <List k="unknowns" items={data.lists.unknown ?? []} />
         <List k="discussed" items={data.lists.discussed ?? []} />

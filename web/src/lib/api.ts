@@ -20,6 +20,8 @@ export interface Overview {
   name: string | null;
   followups: AttentionNote[];
   coverage: { source: string; first: string; last: string; measures: number; points: number }[];
+  /** How many rows of the record are what the person said; 0 when they have told the vault nothing yet. */
+  reported: number;
 }
 export interface LabsData {
   tests: Pick<Metric, 'id' | 'label' | 'group' | 'unit' | 'decimals' | 'source' | 'first' | 'last' | 'n'>[];

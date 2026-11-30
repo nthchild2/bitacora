@@ -40,6 +40,8 @@ export function Home({ route, overview }: { route: Route; overview: Overview }) 
         <Attention items={overview.followups} />
       </div>
 
+      {overview.reported === 0 && <a className="surface about-invite" href={href('/about')}><b>Tell us about you</b>: conditions, medicines, symptoms and what you want from your doctors.</a>}
+
       <StatTiles ids={TILES} today={overview.today} period={period} />
 
       <div className="cols-hero">

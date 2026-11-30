@@ -111,6 +111,8 @@ test('state, read, add and a follow-up on a new person', { skip }, async () => {
   assert.deepEqual([...new Set(s0.sections.filter(x => x.id !== 'effects').map(x => x.state))], ['not started']);
   assert.equal(s0.device.find(d => d.key === 'birth_date').value, '1988-03-14');
   assert.deepEqual([s0.rebuilding, s0.rebuild_error, s0.seq, s0.built_seq], [false, null, 0, 0]);
+  // nothing said yet: Home, Vaults and Profile offer the flow (what her devices hold about her is not something she said)
+  assert.equal((await get('/api/overview')).reported, 0);
 
   const review = await read('medicines', MEDS, [
     P('medication', 'metformina 850 dos veces al día desde 2022', { name: 'metformina', dose: '850', howOften: 'dos veces al día', start: '2022' }),
@@ -141,6 +143,12 @@ test('state, read, add and a follow-up on a new person', { skip }, async () => {
   const course = m.treatments.find(t => t.name === 'Metformin 850');
   assert.deepEqual([course.basis, course.dose, course.howOften, course.start, course.startApprox], ['reported', '850', 'dos veces al día', '2022-01-01', true]);
   assert.ok((await get('/api/summary')).current.some(c => c.name === 'Metformin 850' && c.basis === 'reported'));
+});
+
+test('the ways in', { skip }, async () => {
+  // once she has said something, Home stops offering the flow: the two medicines she told of are what counts
+  const o = await until('what she said', '/api/overview', j => j.reported > 0);
+  assert.equal(o.reported, 2);
 });
 
 test('only from the app, and only what can be read or found', { skip }, async () => {
