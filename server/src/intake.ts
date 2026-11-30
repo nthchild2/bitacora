@@ -1,6 +1,7 @@
 // The intake helper: takes a lab report PDF and hands it to the vault pipeline's command (add_lab_report.py), reads any other medical
 // document (a PDF or a photo) into the record with read_document.py and clears an order it left open, builds a new vault from a
-// person's exports (exports.ts), and switches which vault the app shows (vaults.ts).
+// person's exports (exports.ts), takes what the person tells in the guided flow, About you (tell.py), and switches which vault the app
+// shows (vaults.ts).
 // It is separate from the API server, which stays read-only. It binds to 127.0.0.1 and answers only the app's own pages.
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import { execFile, type ChildProcess } from 'node:child_process';
@@ -16,8 +17,13 @@ const KEEP_MS = 30 * 60 * 1000;
 const UPLOADS = join(tmpdir(), 'bitacora-intake');
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f-]{36}$/;
-const LAB_SCRIPT = 'loaders/add_lab_report.py', DOC_SCRIPT = 'loaders/read_document.py';
+const LAB_SCRIPT = 'loaders/add_lab_report.py', DOC_SCRIPT = 'loaders/read_document.py', TELL_SCRIPT = 'loaders/tell.py';
 const BUSY = 'Another report or document is being added. Try again in a moment.';
+const UPDATING = 'The vault is being updated with what you told us. Try again in a moment.';
+const ANSWER_GONE = 'That answer is unknown or has expired. Read it again.';
+const SECTION = /^[a-z_]{1,24}$/;
+// a pasted text is read once for each section, about three minutes for every 2,300 characters: 60,000 characters take over an hour
+const PASTE_MS = 3 * 60 * 60 * 1000;
 const REVIEWING = 'This document is still being reviewed. Try again in a moment.';
 const GONE = 'That upload is unknown or has expired. Choose the file again.';
 // what a document may be: the content type the browser sends, the file's first bytes, and the names it may keep (the first when its own isn't one)
@@ -33,6 +39,11 @@ type Result = { status: number; body: Record<string, unknown>; stdout: string };
 type Pipeline = { pipeline: string; vaultDir: string }; // the pipeline's folder, and the folder of the vault it rebuilds
 
 let adding = false; // one add at a time (a lab report, a document or an order cleared): each rebuilds part of the vault
+// What the person tells in the guided flow is written to the record at once (one write at a time, so that two at once both land) and
+// the vault is rebuilt behind it: one rebuild at a time, each catching up with everything told so far. The flow never waits for it
+let writing: Promise<unknown> = Promise.resolve();
+let rebuilding = false, rebuildError: string | null = null;
+let again: Pipeline | null = null; // a rebuild asked for while one ran, or while something was being added: run when that ends
 // the document upload being added, and those being reviewed: a review and an add of the same upload never run together (either could
 // remove the folder under the other), and the sweep leaves them alone
 let addingId: string | null = null;
@@ -88,19 +99,19 @@ async function sweep() {
 // runs one of the pipeline's commands (script is its path in the pipeline) with --json, on the file when there is one. The 10 minutes
 // cover a document read by Apple's model; past them the command is stopped (SIGTERM), undoes what it began and answers why. started is
 // given the child as it starts
-function run(o: Pipeline, script: string, file: string | null, args: string[], started?: (child: ChildProcess) => void): Promise<Result> {
+function run(o: Pipeline, script: string, file: string | null, args: string[], started?: (child: ChildProcess) => void, timeout = 10 * 60 * 1000): Promise<Result> {
   return new Promise(ok => {
     // the pipeline finds the person's record through VAULT_HOME; a VAULT_RECORD left in this server's environment would send the add
     // into another person's record and originals, so it is cleared. VAULT_READER (which reader reads a document) passes through
     const child = execFile('python3', ['-I', join(o.pipeline, script), ...(file ? [file] : []), '--json', ...args],
-      { env: { ...process.env, VAULT_HOME: o.vaultDir, VAULT_RECORD: '' }, timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 },
+      { env: { ...process.env, VAULT_HOME: o.vaultDir, VAULT_RECORD: '' }, timeout, maxBuffer: 10 * 1024 * 1024 },
       (err, stdout, stderr) => {
         let json: Record<string, unknown> | null = null;
         try { const j = JSON.parse(stdout); if (j && typeof j === 'object' && !Array.isArray(j)) json = j; } catch { /* a crash leaves stdout empty */ }
         if (json && !err) return ok({ status: 200, body: json, stdout });
         if (json && typeof json.error === 'string') return ok({ status: 422, body: json, stdout });
         const tail = String(stderr || err?.message || '').trim().split('\n').slice(-3).join('\n');
-        ok({ status: 500, body: { error: tail || `The ${script === LAB_SCRIPT ? 'lab report' : 'document'} command failed.` }, stdout });
+        ok({ status: 500, body: { error: tail || `The ${script === LAB_SCRIPT ? 'lab report' : script === TELL_SCRIPT ? 'About you' : 'document'} command failed.` }, stdout });
       });
     started?.(child);
   });
@@ -142,12 +153,14 @@ async function addReport(o: Pipeline, req: IncomingMessage, res: ServerResponse)
   const name = dir ? (await readdir(dir).catch(() => []))[0] : undefined;
   if (!dir || !name) return send(res, 404, { error: 'That upload is unknown or has expired. Choose the file again.' });
   if (adding) return send(res, 409, { error: BUSY });
+  if (rebuilding) return send(res, 409, { error: UPDATING });
   adding = true;
   try {
+    await writing;
     const r = await run(o, LAB_SCRIPT, join(dir, name), ['--date', q.date, '--add']);
     if (r.status === 200) await rm(dir, { recursive: true, force: true });
     send(res, r.status, r.body);
-  } finally { adding = false; }
+  } finally { added(); }
 }
 
 const exists = (path: string) => access(path).then(() => true, () => false);
@@ -173,6 +186,7 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
   if (!body) return send(res, 413, { error: 'The file is over 20 MB.' });
   // the vault is being rebuilt while anything is added: a comparison with it now could find it half built
   if (adding) return send(res, 409, { error: BUSY });
+  if (rebuilding) return send(res, 409, { error: UPDATING });
   let id: string, dir: string, file: string;
   if (again !== null) {
     if (body.length) return send(res, 400, { error: 'Send a file, or the id of one sent before, not both.' });
@@ -220,8 +234,8 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
   } finally { reviewing.delete(id); reviews.delete(id); res.off('close', gone); }
 }
 
-// drops a document upload nobody will add (the app's Cancel, or the panel closed): a review running for it is stopped first, then its
-// folder goes. An upload being added is refused; one unknown or gone already leaves nothing to do
+// drops a document upload, or an answer read in About you, that nobody will add (the app's Cancel, or the panel closed): a review
+// running for it is stopped first, then its folder goes. An upload being added is refused; one unknown or gone already leaves nothing to do
 async function cancelDocument(req: IncomingMessage, res: ServerResponse, url: URL) {
   req.resume();
   const id = url.searchParams.get('id') ?? '';
@@ -243,16 +257,18 @@ async function addDocument(o: Pipeline, req: IncomingMessage, res: ServerRespons
   const answer = join(u.dir, 'review.json'), choices = join(u.dir, 'choices.json');
   if (!(await exists(answer))) return send(res, 422, { error: "The document hasn't been reviewed with its date yet. Choose its date first." });
   if (adding) return send(res, 409, { error: BUSY });
+  if (rebuilding) return send(res, 409, { error: UPDATING });
   if (reviewing.has(q.id)) return send(res, 409, { error: REVIEWING });
   adding = true; addingId = q.id;
   try {
+    await writing;
     await touch(u.dir);
     await writeFile(choices, JSON.stringify({ doc: q.doc, choices: q.choices }));
     const r = await run(o, DOC_SCRIPT, u.file, ['--add', '--review', answer, '--choices', choices]);
     // an added document is in the vault now; a refused one stays, so the choices can be changed and the add tried again
     if (r.status === 200) await rm(u.dir, { recursive: true, force: true });
     send(res, r.status, r.body);
-  } finally { adding = false; addingId = null; }
+  } finally { added(); }
 }
 
 // marks an open order (ordered, not registered) as no longer waiting for a result; the vault is rebuilt
@@ -260,11 +276,125 @@ async function clearOrder(o: Pipeline, req: IncomingMessage, res: ServerResponse
   const q = await json(req);
   if (typeof q.test !== 'string' || !q.test.trim() || typeof q.date !== 'string' || !DATE.test(q.date)) return send(res, 400, { error: 'Send { test, date }.' });
   if (adding) return send(res, 409, { error: BUSY });
+  if (rebuilding) return send(res, 409, { error: UPDATING });
   adding = true;
   try {
+    await writing;
     const r = await run(o, DOC_SCRIPT, null, ['--clear-order', q.test, '--date', q.date]);
     send(res, r.status, r.body);
-  } finally { adding = false; }
+  } finally { added(); }
+}
+
+// ---------------------------------------------------------------- the guided flow, About you (the pipeline's tell.py)
+// Rebuilds the vault from the record in the background. While a rebuild runs, or a report or document is being added (which rebuilds
+// the record itself), the request is kept and one more rebuild runs when that ends. A failure is kept until a rebuild works: the
+// answers stay in the record whatever happens to the vault, and the next answer tries again
+function queueRebuild(t: Pipeline) {
+  if (rebuilding || adding) { again = t; return; }
+  rebuilding = true;
+  void run(t, TELL_SCRIPT, null, ['--rebuild'])
+    .then(r => { rebuildError = r.status === 200 ? null : String(r.body.error ?? 'The vault could not be rebuilt.'); }, e => { rebuildError = String(e?.message ?? e); })
+    .finally(() => { rebuilding = false; const next = again; again = null; if (next) queueRebuild(next); });
+}
+
+// the end of an add of a report or a document, or of an order cleared: a rebuild the flow asked for meanwhile runs now
+function added() {
+  adding = false; addingId = null;
+  const next = again; again = null;
+  if (next) queueRebuild(next);
+}
+
+type Entry = { kind: string; key: string; name?: string };
+const isEntry = (e: unknown): e is Entry => !!e && typeof e === 'object' && typeof (e as Entry).kind === 'string' && typeof (e as Entry).key === 'string';
+
+async function aboutState(t: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  req.resume();
+  const r = await run(t, TELL_SCRIPT, null, ['--state']);
+  send(res, r.status, r.status === 200 ? { ...r.body, rebuilding, rebuild_error: rebuildError } : r.body);
+}
+
+// reads an answer ({ section, text }, with the question and the entry asked about for a follow-up that is read) into proposals to
+// review. The words are kept in a folder of their own, beside the reading and the review, until they are added or cancelled; nothing
+// is written to the record
+async function aboutRead(t: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  const q = await json(req);
+  if (typeof q.section !== 'string' || !SECTION.test(q.section) || typeof q.text !== 'string' || !q.text.trim()
+    || (q.question !== undefined && typeof q.question !== 'string') || (q.entry !== undefined && !isEntry(q.entry)))
+    return send(res, 400, { error: 'Send { section, text }.' });
+  if (adding) return send(res, 409, { error: BUSY });
+  const id = randomUUID(), dir = join(UPLOADS, id), file = join(dir, 'answer.txt');
+  await mkdir(dir, { recursive: true });
+  await writeFile(file, q.text);
+  reviewing.add(id);
+  let child: ChildProcess | null = null;
+  const gone = () => { if (!res.writableEnded && child) void stop(child); };   // the page closed, or Cancel while it was read
+  res.on('close', gone);
+  try {
+    const r = await run(t, TELL_SCRIPT, null, ['--read', '--section', q.section, '--text', file, '--reading', join(dir, 'reading.json'),
+      ...(q.question ? ['--question', q.question] : []), ...(q.entry ? ['--entry', JSON.stringify(q.entry)] : [])],
+      c => { child = c; reviews.set(id, c); }, q.section === 'paste' ? PASTE_MS : undefined);
+    if (r.status !== 200) { await rm(dir, { recursive: true, force: true }); return send(res, r.status, r.body); }
+    try { await writeFile(join(dir, 'review.json'), r.stdout); } catch (e) { if (missing(e)) return send(res, 404, { error: ANSWER_GONE }); throw e; }
+    send(res, 200, { id, ...r.body });
+  } finally { reviewing.delete(id); reviews.delete(id); res.off('close', gone); }
+}
+
+// one of the flow's writes to the record: they run one after another, each followed by a rebuild in the background. Refused while a
+// report or a document is being added, which rewrites the record's files itself
+function write(t: Pipeline, res: ServerResponse, work: () => Promise<{ status: number; body: unknown }>): Promise<void> | void {
+  if (adding) return send(res, 409, { error: BUSY });
+  const job = writing.then(async () => {
+    const r = await work();
+    if (r.status === 200) queueRebuild(t);
+    return r;
+  });
+  writing = job.catch(() => { /* answered below */ });
+  return job.then(r => send(res, r.status, r.body));
+}
+const tell = (t: Pipeline, args: string[]) => () => run(t, TELL_SCRIPT, null, args);
+
+// adds a reviewed answer with the person's choices ({ id, choices })
+async function aboutAdd(t: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  const q = await json(req);
+  if (typeof q.id !== 'string' || !Array.isArray(q.choices)) return send(res, 400, { error: 'Send { id, choices }.' });
+  const id = q.id, dir = join(UPLOADS, id), review = join(dir, 'review.json'), choices = join(dir, 'choices.json');
+  if (!ID.test(id) || !(await exists(review))) return send(res, 404, { error: ANSWER_GONE });
+  if (reviewing.has(id)) return send(res, 409, { error: REVIEWING });
+  return write(t, res, async () => {
+    // an answer added a moment ago by another request (a second click) is gone by now
+    try { await writeFile(choices, JSON.stringify({ choices: q.choices })); } catch (e) { if (missing(e)) return { status: 404, body: { error: ANSWER_GONE } }; throw e; }
+    const r = await run(t, TELL_SCRIPT, null, ['--add', '--review', review, '--choices', choices]);
+    // an added answer is in the record now; a refused one stays, so that it can be settled and added again
+    if (r.status === 200) await rm(dir, { recursive: true, force: true });
+    return r;
+  });
+}
+
+async function aboutFill(t: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  const q = await json(req);
+  if (!isEntry(q.entry) || typeof q.field !== 'string' || q.value === undefined || q.value === null) return send(res, 400, { error: 'Send { entry, field, value }.' });
+  // a grid's answer is an object, and goes as it is: {area: effect, ..., note}
+  const value = typeof q.value === 'string' ? q.value : JSON.stringify(q.value);
+  return write(t, res, tell(t, ['--fill', '--entry', JSON.stringify(q.entry), '--field', q.field, '--value', value]));
+}
+
+async function aboutClose(t: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  const q = await json(req);
+  if (!isEntry(q.entry) || typeof q.field !== 'string' || (q.how !== 'unknown' && q.how !== 'skip')) return send(res, 400, { error: 'Send { entry, field, how }: how is unknown or skip.' });
+  return write(t, res, tell(t, ['--close', '--entry', JSON.stringify(q.entry), '--field', q.field, '--how', q.how]));
+}
+
+async function aboutDone(t: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  const q = await json(req);
+  if (typeof q.section !== 'string' || !SECTION.test(q.section)) return send(res, 400, { error: 'Send { section }.' });
+  return write(t, res, tell(t, ['--done', '--section', q.section]));
+}
+
+async function aboutCorrect(t: Pipeline, req: IncomingMessage, res: ServerResponse) {
+  const q = await json(req);
+  const fields = q.fields && typeof q.fields === 'object' && !Array.isArray(q.fields) ? q.fields : null;
+  if (!isEntry(q.entry) || (!fields && q.withdraw !== true)) return send(res, 400, { error: 'Send { entry, fields } or { entry, withdraw: true }.' });
+  return write(t, res, tell(t, ['--correct', '--entry', JSON.stringify(q.entry), ...(q.withdraw === true ? ['--withdraw'] : ['--fields', JSON.stringify(fields)])]));
 }
 
 async function json(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -285,6 +415,13 @@ export function startIntake(o: { pipeline: string; vaults: Vaults; port: number 
     '/intake/document/review': ["Documents can't be added", reviewDocument],
     '/intake/document/add': ["Documents can't be added", (t, req, res) => addDocument(t, req, res)],
     '/intake/orders/clear': ["Orders can't be cleared", (t, req, res) => clearOrder(t, req, res)],
+    '/intake/about/state': ["About you can't be filled in", aboutState],
+    '/intake/about/read': ["About you can't be filled in", aboutRead],
+    '/intake/about/add': ["About you can't be filled in", async (t, req, res) => { await aboutAdd(t, req, res); }],
+    '/intake/about/fill': ["About you can't be filled in", async (t, req, res) => { await aboutFill(t, req, res); }],
+    '/intake/about/close': ["About you can't be filled in", async (t, req, res) => { await aboutClose(t, req, res); }],
+    '/intake/about/done': ["About you can't be filled in", async (t, req, res) => { await aboutDone(t, req, res); }],
+    '/intake/about/correct': ["About you can't be filled in", async (t, req, res) => { await aboutCorrect(t, req, res); }],
   };
   const answer = (res: ServerResponse) => (r: { status: number; body: unknown }) => send(res, r.status, r.body);
   const server = createServer((req, res) => {
@@ -301,7 +438,7 @@ export function startIntake(o: { pipeline: string; vaults: Vaults; port: number 
         if (typeof t === 'string') { req.resume(); return send(res, 409, { error: t }); }
         return handle(t, req, res, url);
       }
-      if (p === '/intake/document/cancel') return cancelDocument(req, res, url);
+      if (p === '/intake/document/cancel' || p === '/intake/about/cancel') return cancelDocument(req, res, url);   // an answer being read is kept as an upload is
       if (p === '/intake/exports/file') return addFile({ pipeline: o.pipeline, uploads: UPLOADS }, req, url).then(answer(res));
       if (p === '/intake/exports/remove') return removeFile({ uploads: UPLOADS }, await json(req)).then(answer(res));
       if (p === '/intake/exports/build') return build({ pipeline: o.pipeline, uploads: UPLOADS }, await json(req)).then(answer(res));
