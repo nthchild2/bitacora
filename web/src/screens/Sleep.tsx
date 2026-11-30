@@ -210,7 +210,10 @@ const Legend = ({ items }: { items: string[][] }) => <div className="legend" sty
 function NightsChart({ nights, picked, onPick, from, to }: { nights: Night[]; picked: string | null; onPick: (d: string) => void; from: number; to: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<{ n: Night; x: number; y: number } | null>(null);
-  const L = 52, H = 250, pw = Math.max(60, w - L), y0 = 420, y1 = 1440;
+  // the clock runs from 7 pm to noon, or further down when a night shown was still asleep or on the mask after noon
+  const latest = Math.max(0, ...nights.filter(k => t(k.d) >= from && t(k.d) <= to).flatMap(k => [...k.a, ...k.m].map(iv => iv[1])));
+  const L = 52, H = 250, pw = Math.max(60, w - L), y0 = 420, y1 = Math.max(1440, Math.ceil(latest / 120) * 120);
+  const lines: number[] = []; for (let m = 480; m <= y1; m += 120) lines.push(m);
   const n = Math.max(1, Math.round((to - from) / DAY) + 1), cw = pw / n;
   const x = (d: string) => L + ((t(d) - from) / DAY) * cw;
   const y = scaleLinear().domain([y0, y1]).range([0, H]);
@@ -222,7 +225,7 @@ function NightsChart({ nights, picked, onPick, from, to }: { nights: Night[]; pi
         <svg className="chart-svg" width={w} height={H + 22} role="img" aria-label="Sleep and mask time, night by night"
           onMouseMove={e => { const k = at(e); setHover(k ? { n: k, x: e.clientX, y: e.clientY } : null); }} onMouseLeave={() => setHover(null)}
           onClick={e => { const k = at(e); if (k) onPick(k.d); }} style={{ cursor: 'pointer' }}>
-          {[480, 600, 720, 840, 960, 1080, 1200, 1320, 1440].map(m => <g key={m}><line className="gridline" x1={L} x2={w} y1={y(m)} y2={y(m)} /><text x={L - 8} y={y(m)} dy="0.32em" textAnchor="end">{clock(m).replace(':00', '')}</text></g>)}
+          {lines.map(m => <g key={m}><line className="gridline" x1={L} x2={w} y1={y(m)} y2={y(m)} /><text x={L - 8} y={y(m)} dy="0.32em" textAnchor="end">{clock(m).replace(':00', '')}</text></g>)}
           {nights.map(k => (
             <g key={k.d}>
               {k.a.map((iv, i) => { const s = seg(iv); return s && <rect key={'a' + i} x={x(k.d)} width={Math.max(1, cw - (cw > 4 ? 1 : 0))} y={s[0]} height={s[1]} fill="color-mix(in srgb, var(--c-sleep) 42%, transparent)" />; })}
@@ -254,7 +257,9 @@ function OneNight({ d, all, onPick }: { d: string; all: Night[]; onPick: (d: str
   const L = 128, pw = Math.max(60, w - L - 8);
   const ok = data && data.d === d;
   const ext = ok ? [...data.stages.map(s => [s[0], s[1]]), ...data.mask, data.quiet?.edges ?? []].flat() : [];
-  const a = ext.length ? Math.max(0, Math.min(...ext) - 20) : 600, b = ext.length ? Math.min(1440, Math.max(...ext) + 20) : 1200;
+  // the clock stops at noon unless the night's sleep or mask time ran past it
+  const end = ext.length ? Math.max(...ext) : 0;
+  const a = ext.length ? Math.max(0, Math.min(...ext) - 20) : 600, b = !ext.length ? 1200 : end > 1440 ? end + 20 : Math.min(1440, end + 20);
   const x = scaleLinear().domain([a, b]).range([L, L + pw]);
   const hourTicks: number[] = []; for (let m = Math.ceil(a / 60) * 60; m <= b; m += b - a > 480 ? 120 : 60) hourTicks.push(m);
   const within = <T extends unknown[]>(rows: T[]) => rows.filter(r => (r[0] as number) >= a && (r[0] as number) <= b);

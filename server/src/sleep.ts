@@ -1,15 +1,18 @@
 // Sleep: every night's sleep and mask time on one clock, one night in detail, and what the two devices say together.
-// A night runs from noon to noon and is dated by the day it starts. Times in the vault are local wall-clock strings.
+// A night runs from noon to noon and is dated by the day it starts, and sleep still going at noon stays with the night it began in
+// (nights.ts). Times in the vault are local wall-clock strings.
 import { cached, type Vault } from 'vault-kit/server';
+import { nightOf, sleepNights } from './nights.ts';
 
 type Row = Record<string, any>;
 type Iv = [number, number];
 const all = (db: Vault['db'], sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
 const ms = (s: string) => Date.parse(s.slice(0, 19).replace(' ', 'T') + 'Z');
-const nightOf = (s: string) => new Date(ms(s) - 12 * 3600e3).toISOString().slice(0, 10);
 const noon = (night: string) => Date.parse(night + 'T12:00:00Z');
 const minute = (s: string, night: string) => (ms(s) - noon(night)) / 60e3;
 const clip = (x: number) => Math.round(Math.min(1440, Math.max(0, x)) * 10) / 10;
+/** A minute of a night whose sleep can run past the next noon, so past 1440. */
+const tenth = (x: number) => Math.round(Math.max(0, x) * 10) / 10;
 const overlap = (a: Iv[], b: Iv[]) => { let o = 0; for (const [s, e] of a) for (const [s2, e2] of b) o += Math.max(0, Math.min(e, e2) - Math.max(s, s2)); return o; };
 const total = (a: Iv[]) => a.reduce((x, [s, e]) => x + e - s, 0);
 const pctl = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))];
@@ -17,6 +20,13 @@ const EVENTS = ['Central Apnea', 'Obstructive Apnea', 'Hypopnea', 'Apnea'];
 const STAGES: [string, string][] = [['Awake', 'Awake'], ['AsleepREM', 'REM'], ['AsleepCore', 'Core'], ['AsleepDeep', 'Deep'], ['AsleepUnspecified', 'Asleep, stage not recorded']];
 
 interface Night { stages: [number, number, string][]; asleep: Iv[]; mask: Iv[]; events: [number, string, number][] }
+/** When a night's recorded sleep ended, in minutes after its noon: more than 1440 when it ran into the next afternoon. */
+const sleptUntil = (n: Night | undefined) => (n ? n.stages.reduce((m, s) => Math.max(m, s[1]), 0) : 0);
+/** The night a moment belongs to: the one before while that night's sleep was still going, or else the noon-to-noon night it falls in. */
+function nightAt(ns: Map<string, Night>, s: string) {
+  const own = nightOf(s), before = new Date(noon(own) - 864e5).toISOString().slice(0, 10);
+  return minute(s, before) < sleptUntil(ns.get(before)) ? before : own;
+}
 
 /** Per night: sleep stages from the source that recorded the most sleep, mask sessions and breathing events. */
 function nights(v: Vault): Map<string, Night> {
@@ -25,10 +35,12 @@ function nights(v: Vault): Map<string, Night> {
     const get = (d: string) => out.get(d) ?? out.set(d, { stages: [], asleep: [], mask: [], events: [] }).get(d)!;
     if (v.has('records')) {
       const bySource = new Map<string, Map<string, [number, number, string][]>>();
-      for (const r of all(v.db, "SELECT source, replace(value_text,'SleepAnalysis','') AS stage, start, end FROM records WHERE type='SleepAnalysis' AND end_utc > start_utc AND value_text <> 'SleepAnalysisInBed'")) {
-        const d = nightOf(r.start), src = bySource.get(d) ?? bySource.set(d, new Map()).get(d)!;
-        (src.get(r.source) ?? src.set(r.source, []).get(r.source)!).push([clip(minute(r.start, d)), clip(minute(r.end, d)), r.stage]);
-      }
+      const rows = all(v.db, "SELECT source, replace(value_text,'SleepAnalysis','') AS stage, start, end, start_utc AS a, end_utc AS b FROM records WHERE type='SleepAnalysis' AND end_utc > start_utc AND value_text <> 'SleepAnalysisInBed'");
+      const night = sleepNights(rows as { source: string; start: string; a: number; b: number }[]);
+      rows.forEach((r, i) => {
+        const d = night[i], src = bySource.get(d) ?? bySource.set(d, new Map()).get(d)!;
+        (src.get(r.source) ?? src.set(r.source, []).get(r.source)!).push([tenth(minute(r.start, d)), tenth(minute(r.end, d)), r.stage]);
+      });
       for (const [d, src] of bySource) {
         let best: [number, number, string][] = [], bestMin = 0;
         for (const segs of src.values()) { const m = segs.filter(s => s[2].startsWith('Asleep')).reduce((a, s) => a + s[1] - s[0], 0); if (m > bestMin) { bestMin = m; best = segs; } }
@@ -41,15 +53,16 @@ function nights(v: Vault): Map<string, Night> {
     }
     if (v.has('cpap_sessions')) {
       for (const r of all(v.db, "SELECT start, duration_s FROM cpap_sessions WHERE kind='PLD' AND duration_s > 0 ORDER BY start")) {
-        const d = nightOf(r.start), s = minute(r.start, d);
-        get(d).mask.push([clip(s), clip(s + r.duration_s / 60)]);
+        // a session begun while the night before was still asleep belongs to that night, past its 1440th minute
+        const d = nightAt(out, r.start), s = minute(r.start, d), at = d === nightOf(r.start) ? clip : tenth;
+        get(d).mask.push([at(s), at(s + r.duration_s / 60)]);
       }
     }
     if (v.has('cpap_events')) {
       for (const r of all(v.db, `SELECT time, type, duration_s FROM cpap_events WHERE type IN (${EVENTS.map(() => '?').join(',')}) ORDER BY time`, ...EVENTS)) {
-        const d = nightOf(r.time);
+        const d = nightAt(out, r.time), at = d === nightOf(r.time) ? clip : tenth;
         // the machine stamps an event when it ends, so it began its own length earlier
-        get(d).events.push([clip(minute(r.time, d) - (r.duration_s ?? 0) / 60), r.type, Math.round(r.duration_s ?? 0)]);
+        get(d).events.push([at(minute(r.time, d) - (r.duration_s ?? 0) / 60), r.type, Math.round(r.duration_s ?? 0)]);
       }
     }
     return out;
@@ -130,7 +143,7 @@ export function sleep(v: Vault) {
     let n = 0, first: string | null = null, last: string | null = null;
     if (v.has('records')) {
       for (const r of all(v.db, "SELECT start, value FROM records WHERE type='OxygenSaturation' AND value IS NOT NULL ORDER BY start")) {
-        const d = nightOf(r.start), t = minute(r.start, d), val = r.value <= 1 ? r.value * 100 : r.value;
+        const d = nightAt(ns, r.start), t = minute(r.start, d), val = r.value <= 1 ? r.value * 100 : r.value;
         const asleep = !!ns.get(d)?.asleep.some(([s, e]) => t >= s && t <= e);
         const m = months.get(r.start.slice(0, 7)) ?? months.set(r.start.slice(0, 7), { asleep: [], awake: [] }).get(r.start.slice(0, 7))!;
         (asleep ? m.asleep : m.awake).push(val);
@@ -171,8 +184,9 @@ export function pressureRange(v: Vault, d: string) {
  *  Pressure is what the machine delivered. The pressure measured at the mask reads lower whenever the machine eases off as the person breathes out. */
 export function sleepNight(v: Vault, d: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { missing: true };
-  const n = nights(v).get(d);
-  const from = `${d} 12:00:00`, to = `${new Date(noon(d) + 864e5).toISOString().slice(0, 10)} 12:00:00`;
+  const ns = nights(v), n = ns.get(d);
+  // from noon to the next noon, or to the end of the sleep when it ran past that
+  const from = `${d} 12:00:00`, to = new Date(noon(d) + Math.ceil(Math.max(1440, sleptUntil(n))) * 60e3).toISOString().slice(0, 19).replace('T', ' ');
   const perMinute = (type: string, scale = 1) => {
     const acc = new Map<number, [number, number]>();
     for (const r of all(v.db, 'SELECT start, value FROM records WHERE type=? AND start >= ? AND start < ? AND value IS NOT NULL', type, from, to)) {
@@ -180,8 +194,10 @@ export function sleepNight(v: Vault, d: string) {
     }
     return [...acc].sort((a, b) => a[0] - b[0]).map(([k, [s, c]]) => [k, Math.round((s / c) * 10) / 10]);
   };
-  const machine = !v.has('cpap_pld') ? [] : all(v.db, `SELECT substr(p.time,1,16) AS m, avg(coalesce(p.Press, p.MaskPress)) AS press, avg(p.Leak) AS leak, avg(p.RespRate) AS rr
-      FROM cpap_pld p JOIN cpap_sessions s ON s.id=p.session_id WHERE s.kind='PLD' AND s.start >= ? AND s.start < ? GROUP BY 1 ORDER BY 1`, from, to)
+  // the sessions of this night: those begun in its window, less any that belong to the night before
+  const mine = !v.has('cpap_pld') ? [] : all(v.db, "SELECT id, start FROM cpap_sessions WHERE kind='PLD' AND start >= ? AND start < ?", from, to).filter(s => nightAt(ns, s.start) === d).map(s => s.id as number);
+  const machine = !mine.length ? [] : all(v.db, `SELECT substr(p.time,1,16) AS m, avg(coalesce(p.Press, p.MaskPress)) AS press, avg(p.Leak) AS leak, avg(p.RespRate) AS rr
+      FROM cpap_pld p WHERE p.session_id IN (${mine.map(() => '?').join(',')}) GROUP BY 1 ORDER BY 1`, ...mine)
     .map(r => [Math.floor(minute(r.m + ':00', d)), r.press == null ? null : Math.round(r.press * 100) / 100, r.leak == null ? null : Math.round(r.leak * 60 * 10) / 10, r.rr == null ? null : Math.round(r.rr * 10) / 10]);
   const spo2Scale = v.has('records') && (all(v.db, "SELECT max(value) AS m FROM records WHERE type='OxygenSaturation'")[0]?.m ?? 100) <= 1 ? 100 : 1;
   // activity online during the night (the optional time-online module): each moment, and the quiet stretch worked out for the night

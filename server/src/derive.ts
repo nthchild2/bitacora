@@ -1,10 +1,11 @@
 // Builds the app's cache from a vault database: a metric catalogue and one summary row per metric per day.
 // The vault is only ever read. The cache lives outside the vault and is rebuilt when the vault file changes.
 import { DatabaseSync } from 'node:sqlite';
+import { sleepNights } from './nights.ts';
 import { APPLE_DETAILS, APPLE_EVENTS, APPLE_SKIP, CPAP_STR, FIT_DAILY, FIT_DAILY_SKIP, FIT_READINGS, FIT_SUFFIX, appleInfo, type FitInfo, type Metric } from './catalog.ts';
 
 type Row = Record<string, any>;
-const CACHE_VERSION = 13;
+const CACHE_VERSION = 14;
 
 export function cacheIsCurrent(cache: DatabaseSync, stamp: string): boolean {
   try {
@@ -64,11 +65,13 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
           FROM record_meta m JOIN records r ON r.id = m.record_id WHERE m.key=? GROUP BY day ORDER BY day`).all(d.key) as Row[];
       addDaily({ id: `apple:detail:${d.id}`, label: d.label, group: d.group, unit: d.unit, kind: 'daily', agg: 'mean', source: 'Apple Health', decimals: d.decimals }, rows.map(r => ({ day: r.day, value: r.value, lo: r.lo, hi: r.hi, n: r.n })));
     }
-    // Sleep, per night (a night is dated by the evening it starts). Per night, the source that recorded the most sleep wins.
-    const stages = vault.prepare(`SELECT source, replace(value_text,'SleepAnalysis','') AS stage, start_utc, end_utc, start FROM records WHERE type='SleepAnalysis' AND end_utc > start_utc`).all() as Row[];
+    // Sleep, per night (a night is dated by the evening it starts, and sleep still going at noon stays with it: nights.ts). Per night, the
+    // source that recorded the most sleep wins.
+    const stages = vault.prepare(`SELECT source, replace(value_text,'SleepAnalysis','') AS stage, start_utc, end_utc, start FROM records WHERE type='SleepAnalysis' AND end_utc > start_utc AND value_text <> 'SleepAnalysisInBed'`).all() as Row[];
+    const nightOfStage = sleepNights(stages.map(r => ({ source: r.source, start: r.start, a: r.start_utc, b: r.end_utc })));
     const nights = new Map<string, Map<string, Record<string, number>>>();
-    for (const r of stages) {
-      const local = new Date(Date.parse(r.start.replace(' ', 'T') + 'Z') - 12 * 3600e3).toISOString().slice(0, 10);
+    for (const [i, r] of stages.entries()) {
+      const local = nightOfStage[i];
       const bySrc = nights.get(local) ?? new Map(); nights.set(local, bySrc);
       const acc = bySrc.get(r.source) ?? {}; bySrc.set(r.source, acc);
       acc[r.stage] = (acc[r.stage] ?? 0) + (r.end_utc - r.start_utc) / 60;
@@ -167,9 +170,11 @@ export function buildCache(vault: DatabaseSync, cache: DatabaseSync, stamp: stri
     // When two apps recorded the same night, the one with more sleep is used.
     const versioned = !!(vault.prepare('PRAGMA table_info(fit_samples)').all() as Row[]).find(c => c.name === 'modified_ms');
     const segs = new Map<string, Map<string, { a: number; b: number; stage: number; v: number }[]>>();
-    (vault.prepare(`SELECT origin, CAST(v1 AS INTEGER) AS stage, start, start_utc AS a, end_utc AS b, ${versioned ? 'modified_ms' : 'rowid'} AS v FROM fit_samples
-        WHERE data_type='sleep.segment' AND stream='raw' AND end_utc > start_utc`).all() as Row[]).forEach(r => {
-      const night = new Date(Date.parse(r.start.replace(' ', 'T') + 'Z') - 12 * 3600e3).toISOString().slice(0, 10);
+    const sent = vault.prepare(`SELECT origin, CAST(v1 AS INTEGER) AS stage, start, start_utc AS a, end_utc AS b, ${versioned ? 'modified_ms' : 'rowid'} AS v FROM fit_samples
+        WHERE data_type='sleep.segment' AND stream='raw' AND end_utc > start_utc`).all() as Row[];
+    const nightOfSent = sleepNights(sent.map(r => ({ source: r.origin, start: r.start, a: r.a, b: r.b })));
+    sent.forEach((r, i) => {
+      const night = nightOfSent[i];
       const byApp = segs.get(night) ?? segs.set(night, new Map()).get(night)!;
       (byApp.get(r.origin) ?? byApp.set(r.origin, []).get(r.origin)!).push({ a: r.a, b: r.b, stage: r.stage, v: Number(r.v) });
     });
