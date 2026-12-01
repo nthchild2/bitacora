@@ -120,6 +120,8 @@ export interface AboutEntry { kind: string; key: string; fields: Record<string, 
 export interface AboutSection {
   id: string; title: string; state: 'done' | 'partly' | 'not started'; opening: string; answered: boolean;
   next: AboutQuestion | null; note: string | null; entries: AboutEntry[];
+  /** What the person wrote here, in their words, in the order they wrote it; `added` is how many things were added from it. */
+  answers: { seq: number; question: string | null; text: string; said: string; added: number }[];
 }
 /** Every section, the facts the exports gave, and how far the vault is behind the answers (seq against built_seq). */
 export interface AboutState {
@@ -135,6 +137,6 @@ export interface SaidProposal {
 /** An answer read, waiting for the person's choices: the helper keeps it under `id` until it is added or cancelled. */
 export interface SaidReview {
   id: string; section: string; question: string; said: string; chars: number; text: string; proposals: SaidProposal[];
-  dropped: number; not_found: unknown[]; unread: { parts: number; of: number; sections: string[] };
+  dropped: number; not_found: unknown[]; left_out: unknown[]; unread: { parts: number; of: number; sections: string[] };
 }
 export interface SaidChoice { n: number; take: boolean; fields?: Record<string, string | number | null>; settle?: 'said' | 'on_file' }

@@ -139,6 +139,7 @@ test('state, read, add and a follow-up on a new person', { skip }, async () => {
   assert.deepEqual([s.seq, s.built_seq, s.rebuild_error], [4, 4, null]);
   const med = s.sections.find(x => x.id === 'medicines');
   assert.deepEqual([med.state, med.next.entry.key, med.next.field, med.entries[0].unknown], ['partly', 'escitalopram', 'how_often', ['by']]);
+  assert.deepEqual(med.answers.map(a => [a.seq, a.text, a.added]), [[1, MEDS, 2]]);   // her own words stay listed in the section
   const m = await until('the course she told of', '/api/medications', j => j.treatments.some(t => t.name === 'Metformin 850'));
   const course = m.treatments.find(t => t.name === 'Metformin 850');
   assert.deepEqual([course.basis, course.dose, course.howOften, course.start, course.startApprox], ['reported', '850', 'dos veces al día', '2022-01-01', true]);

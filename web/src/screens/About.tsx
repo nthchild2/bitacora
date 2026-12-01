@@ -23,7 +23,7 @@ const LIST: [string, string][] = [['text', 'Text']];
 const FIELDS: Record<string, [string, string][]> = {
   fact: [['value', 'Value']],
   condition: [['name', 'Name'], ['status', 'Status'], ['since', 'Since'], ['basis', 'Diagnosed or suspected'], ['treated_with', 'Treated with']],
-  medication: [['name', 'Name'], ['dose', 'Dose'], ['how_often', 'How often'], ['start', 'Start'], ['stop', 'Stop'], ['still', 'Still taking it'], ['why_stopped', 'Why it stopped'], ['by', 'Prescribed by']],
+  medication: [['name', 'Name'], ['dose', 'Dose'], ['how_often', 'How often'], ['start', 'Start'], ['changed', 'This dose since'], ['stop', 'Stop'], ['still', 'Still taking it'], ['why_stopped', 'Why it stopped'], ['by', 'Prescribed by']],
   procedure: [['name', 'Name'], ['date', 'Date'], ['where', 'Where'], ['by', 'Done by'], ['why', 'Why']],
   symptom: [['area', 'Area'], ['item', 'What you notice'], ['how_long', 'How long'], ['better_worse', 'Better or worse with']],
   effect: [['treatment', 'Medicine'], ['area', 'Area'], ['effect', 'Effect'], ['note', 'Note']],
@@ -37,6 +37,8 @@ const IDENTITY: Record<string, string[]> = { fact: ['key'], condition: ['name'],
 const CHOICES: Record<string, string[]> = { status: ['active', 'being looked into', 'past'], basis: ['diagnosed', 'suspected'], still: ['yes', 'no'],
   effect: ['better', 'worse', 'mixed', 'none', 'unclear'], category: ['illness', 'injury', 'visit', 'procedure', 'other'] };
 const DATE_FIELDS = new Set(['start', 'stop', 'date', 'since']);
+// what a review can say and an entry's own edit can't: a change of dose with its date is told as a new answer
+const REVIEW_ONLY = new Set(['changed']);
 
 /** The two sides of a proposal that disagrees with what is on file: the first thing they differ in, as its buttons say it. */
 function sides(p: SaidProposal, row: ProposalRow): [string, string] {
@@ -108,7 +110,12 @@ function Section({ s, state, reload, pending }: { s: AboutSection; state: AboutS
   const ctl = useRef<AbortController | null>(null);
   const kept = useRef<string | null>(null);                 // the helper's id of the review on screen, dropped if it isn't added
   pending.current = !!review || !!reading;
-  useEffect(() => () => { pending.current = false; ctl.current?.abort(); if (kept.current) forget(kept.current); }, []);
+  useEffect(() => {
+    // a review nobody will add is dropped by the helper: when the section is left, and when the tab is closed (the page's last word)
+    const bye = () => { if (kept.current) navigator.sendBeacon(`/intake/about/cancel?id=${encodeURIComponent(kept.current)}`); };
+    window.addEventListener('pagehide', bye);
+    return () => { window.removeEventListener('pagehide', bye); pending.current = false; ctl.current?.abort(); if (kept.current) forget(kept.current); };
+  }, []);
 
   async function read(section: string, words: string, about: { question?: string; entry?: AboutEntryRef } = {}) {
     ctl.current?.abort();
@@ -214,14 +221,23 @@ function Section({ s, state, reload, pending }: { s: AboutSection; state: AboutS
           remove={() => write('correct', { entry: { kind: e.kind, key: e.key }, withdraw: true })} />)}
       </div>}
 
-      {!review && !reading && q && q.entry && <Ask key={`${q.entry.kind}:${q.entry.key}:${q.field}`} q={q} busy={busy}
+      {/* kept while its answer is read and reviewed, so that what was typed is still there when a read fails or is cancelled */}
+      {q && q.entry && <div hidden={!!review || !!reading}><Ask key={`${q.entry.kind}:${q.entry.key}:${q.field}`} q={q} busy={busy}
         fill={v => write('fill', { entry: q.entry, field: q.field, value: v })}
         close={how => write('close', { entry: q.entry, field: q.field, how })}
-        read={words => read(s.id, words, { question: q.question, entry: q.entry! })} />}
+        read={words => read(s.id, words, { question: q.question, entry: q.entry! })} /></div>}
 
       {!review && !reading && s.answered && !s.note && (more
         ? <div>{answerBox('Anything else?', 'about-more')}</div>
         : <div className="about-actions"><button className="chipbtn ghost" disabled={busy} onClick={() => setMore(true)}>Add more</button></div>)}
+
+      {s.answers.length > 0 && <details className="about-said">
+        <summary className="muted small">What you wrote here ({s.answers.length}) <i>▸</i></summary>
+        {s.answers.map(a => <div key={a.seq}>
+          <small>{fmtDate(a.said)}{a.question && a.question !== s.opening ? ` · ${a.question}` : ''} · {a.added === 1 ? '1 thing added' : `${a.added} things added`}</small>
+          <p>{a.text}</p>
+        </div>)}
+      </details>}
 
       {note && <p className="addlab-warn" role="alert">{note}</p>}
       {s.state !== 'done' && !review && !reading && <div className="about-actions about-end">
@@ -251,7 +267,7 @@ function DeviceFact({ d, busy, save }: { d: AboutState['device'][number]; busy: 
 /** One entry the person added in the flow: its line, when it was said, and a way to correct it or remove it. */
 function Entry({ e, busy, save, remove }: { e: AboutEntry; busy: boolean; save: (fields: Record<string, string | null>) => Promise<boolean>; remove: () => Promise<boolean> }) {
   const [vals, setVals] = useState<Record<string, string> | null>(null);
-  const fields = (FIELDS[e.kind] ?? []).filter(([k]) => !IDENTITY[e.kind]?.includes(k));
+  const fields = (FIELDS[e.kind] ?? []).filter(([k]) => !IDENTITY[e.kind]?.includes(k) && !REVIEW_ONLY.has(k));
   const edits = () => Object.fromEntries(Object.entries(vals ?? {}).map(([k, v]) => [k, v.trim()]).filter(([k, v]) => v !== (e.fields[k] ?? '')).map(([k, v]) => [k, v === '' ? null : v]));
   return <div className="about-entry">
     <span>{e.says}</span>
@@ -292,6 +308,7 @@ function Ask({ q, busy, fill, close, read }: { q: AboutQuestion; busy: boolean; 
         {(q.choices ?? []).map(c => <td key={c}><input type="radio" name={`fx-${area}`} aria-label={`${area}: ${c}`} checked={cells[area] === c} onChange={() => setCells({ ...cells, [area]: c })} /></td>)}</tr>)}</tbody>
     </table>
     <input aria-label="A note about what it did" placeholder="A note, if you like" value={v} onChange={e => setV(e.target.value)} />
+    <p className="muted small">A row you leave empty is skipped, and not asked again.</p>
     <div className="about-actions"><button className="chipbtn" disabled={busy || !Object.keys(cells).length}>Add</button>{closing}</div>
   </form>;
   if (q.type === 'read') return <div className="about-ask">

@@ -43,9 +43,15 @@ let adding = false; // one add at a time (a lab report, a document or an order c
 // What the person tells in the guided flow is written to the record at once (one write at a time, so that two at once both land) and
 // the vault is rebuilt behind it: one rebuild at a time, each catching up with everything told so far. The flow never waits for it
 let writing: Promise<unknown> = Promise.resolve();
-let rebuilding = false, rebuildError: string | null = null;
-let rebuilt: Promise<void> = Promise.resolve(); // settles when the rebuild running now ends
-let again: Pipeline | null = null; // a rebuild asked for while one ran, or while something was being added: run when that ends
+// Each vault has its own rebuild: whether one is running, whether another was asked for meanwhile (or while something was being
+// added), why the last one failed, and a promise that settles when the one running ends
+type Rebuild = { t: Pipeline; running: boolean; again: boolean; error: string | null; done: Promise<void> };
+const rebuilds = new Map<string, Rebuild>();
+function rebuildOf(t: Pipeline): Rebuild {
+  let r = rebuilds.get(t.vaultDir);
+  if (!r) rebuilds.set(t.vaultDir, (r = { t, running: false, again: false, error: null, done: Promise.resolve() }));
+  return r;
+}
 // the document upload being added, and those being reviewed: a review and an add of the same upload never run together (either could
 // remove the folder under the other), and the sweep leaves them alone
 let addingId: string | null = null;
@@ -156,7 +162,7 @@ async function addReport(o: Pipeline, req: IncomingMessage, res: ServerResponse)
   const name = dir ? (await readdir(dir).catch(() => []))[0] : undefined;
   if (!dir || !name) return send(res, 404, { error: 'That upload is unknown or has expired. Choose the file again.' });
   if (adding) return send(res, 409, { error: BUSY });
-  if (rebuilding) return send(res, 409, { error: UPDATING });
+  if (rebuildOf(o).running) return send(res, 409, { error: UPDATING });
   adding = true;
   try {
     await writing;
@@ -189,7 +195,7 @@ async function reviewDocument(o: Pipeline, req: IncomingMessage, res: ServerResp
   if (!body) return send(res, 413, { error: 'The file is over 20 MB.' });
   // the vault is being rebuilt while anything is added: a comparison with it now could find it half built
   if (adding) return send(res, 409, { error: BUSY });
-  if (rebuilding) return send(res, 409, { error: UPDATING });
+  if (rebuildOf(o).running) return send(res, 409, { error: UPDATING });
   let id: string, dir: string, file: string;
   if (again !== null) {
     if (body.length) return send(res, 400, { error: 'Send a file, or the id of one sent before, not both.' });
@@ -260,7 +266,7 @@ async function addDocument(o: Pipeline, req: IncomingMessage, res: ServerRespons
   const answer = join(u.dir, 'review.json'), choices = join(u.dir, 'choices.json');
   if (!(await exists(answer))) return send(res, 422, { error: "The document hasn't been reviewed with its date yet. Choose its date first." });
   if (adding) return send(res, 409, { error: BUSY });
-  if (rebuilding) return send(res, 409, { error: UPDATING });
+  if (rebuildOf(o).running) return send(res, 409, { error: UPDATING });
   if (reviewing.has(q.id)) return send(res, 409, { error: REVIEWING });
   adding = true; addingId = q.id;
   try {
@@ -279,7 +285,7 @@ async function clearOrder(o: Pipeline, req: IncomingMessage, res: ServerResponse
   const q = await json(req);
   if (typeof q.test !== 'string' || !q.test.trim() || typeof q.date !== 'string' || !DATE.test(q.date)) return send(res, 400, { error: 'Send { test, date }.' });
   if (adding) return send(res, 409, { error: BUSY });
-  if (rebuilding) return send(res, 409, { error: UPDATING });
+  if (rebuildOf(o).running) return send(res, 409, { error: UPDATING });
   adding = true;
   try {
     await writing;
@@ -293,18 +299,18 @@ async function clearOrder(o: Pipeline, req: IncomingMessage, res: ServerResponse
 // the record itself), the request is kept and one more rebuild runs when that ends. A failure is kept until a rebuild works: the
 // answers stay in the record whatever happens to the vault, and the next answer tries again
 function queueRebuild(t: Pipeline) {
-  if (rebuilding || adding) { again = t; return; }
-  rebuilding = true;
-  rebuilt = run(t, TELL_SCRIPT, null, ['--rebuild'])
-    .then(r => { rebuildError = r.status === 200 ? null : String(r.body.error ?? 'The vault could not be rebuilt.'); }, e => { rebuildError = String(e?.message ?? e); })
-    .finally(() => { rebuilding = false; const next = again; again = null; if (next) queueRebuild(next); });
+  const b = rebuildOf(t);
+  if (b.running || adding) { b.again = true; return; }
+  b.running = true;
+  b.done = run(t, TELL_SCRIPT, null, ['--rebuild'])
+    .then(r => { b.error = r.status === 200 ? null : String(r.body.error ?? 'The vault could not be rebuilt.'); }, e => { b.error = String(e?.message ?? e); })
+    .finally(() => { b.running = false; if (b.again) { b.again = false; queueRebuild(t); } });
 }
 
 // the end of an add of a report or a document, or of an order cleared: a rebuild the flow asked for meanwhile runs now
 function added() {
   adding = false; addingId = null;
-  const next = again; again = null;
-  if (next) queueRebuild(next);
+  for (const b of rebuilds.values()) if (b.again && !b.running) { b.again = false; queueRebuild(b.t); }
 }
 
 type Entry = { kind: string; key: string; name?: string };
@@ -315,8 +321,9 @@ async function aboutState(t: Pipeline, req: IncomingMessage, res: ServerResponse
   const r = await run(t, TELL_SCRIPT, null, ['--state']);
   // answers the vault never caught up with (the helper was stopped before or during their rebuild) are built now: only a write starts a
   // rebuild otherwise, and the screens would stay behind until the next answer. Not after a failure, which the next answer tries again
-  if (r.status === 200 && !rebuilding && !adding && rebuildError === null && Number(r.body.seq) > Number(r.body.built_seq)) queueRebuild(t);
-  send(res, r.status, r.status === 200 ? { ...r.body, rebuilding, rebuild_error: rebuildError } : r.body);
+  const b = rebuildOf(t);
+  if (r.status === 200 && !b.running && !adding && b.error === null && Number(r.body.seq) > Number(r.body.built_seq)) queueRebuild(t);
+  send(res, r.status, r.status === 200 ? { ...r.body, rebuilding: b.running, rebuild_error: b.error } : r.body);
 }
 
 // reads an answer ({ section, text }, with the question and the entry asked about for a follow-up that is read) into proposals to
@@ -330,7 +337,7 @@ async function aboutRead(t: Pipeline, req: IncomingMessage, res: ServerResponse)
   if (adding) return send(res, 409, { error: BUSY });
   // an answer is compared with what the vault holds from documents and devices, and a rebuild empties those tables first: the read
   // starts once the rebuild running now has ended (a few seconds, inside the time a read takes anyway)
-  while (rebuilding) await rebuilt;
+  for (const b = rebuildOf(t); b.running;) await b.done;
   if (res.destroyed) return;   // the page left meanwhile
   if (adding) return send(res, 409, { error: BUSY });
   const id = randomUUID(), dir = join(UPLOADS, id), file = join(dir, 'answer.txt');
