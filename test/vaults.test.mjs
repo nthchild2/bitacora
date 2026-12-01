@@ -9,9 +9,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, readFileSync, copyFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { createServer } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -100,7 +100,7 @@ before(() => {
 after(() => { for (const p of procs) if (p.exitCode === null) p.kill('SIGTERM'); rmSync(tmp, { recursive: true, force: true }); });
 
 const vaults = [
-  { name: 'made-up person', build: [] },
+  { name: 'made-up person', build: [], said: true },
   { name: 'person with no data', build: ['--empty'] },
   ...(process.env.TEST_OWN_VAULT ? [{ name: 'own vault', path: process.env.VAULT_DB, ownCache: true }] : []),
 ];
@@ -109,6 +109,13 @@ for (const v of vaults) {
   test(`every request and every screen: ${v.name}`, async t => {
     const dbPath = v.path ?? execFileSync('python3', ['-I', join(PIPELINE, 'testvault', 'make.py'), join(tmp, v.name.replace(/\W+/g, '-')), ...v.build],
       { env: { ...process.env, QUIET: '1', VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }).trim().split('\n').pop();
+    if (v.said) {
+      // something she said in About you that her record says otherwise (when the iron ended): listed on Documents, and it has no file
+      const person = dirname(dbPath), code = join(dirname(person), 'code');
+      writeFileSync(join(person, 'record', 'confirmed.json'), JSON.stringify({ schema: 1, documents: [], cleared_orders: [], answers: [
+        { seq: 1, kind: 'fill', entry: { kind: 'medication', key: 'ferrous sulfate' }, field: 'stop', value: '2026-08-31', said: '2026-11-26' }] }));
+      execFileSync('python3', ['-I', join(code, 'loaders', 'build_db.py'), 'record', 'sources', 'fts'], { cwd: person, stdio: 'ignore', env: { ...process.env, VAULT_HOME: person, VAULT_RECORD: '', VAULT_DB: '' } });
+    }
     const port = await freePort(), webPort = await freePort(), intakePort = await freePort();
     const base = `http://127.0.0.1:${port}`;
     const env = { ...process.env, VAULT_DB: dbPath, PORT: String(port), INTAKE_PORT: String(intakePort), ...(v.ownCache ? {} : { BITACORA_CACHE: join(tmp, 'cache') }) };
@@ -122,6 +129,10 @@ for (const v of vaults) {
         if (r.status !== 200) failed.push(`${r.status} ${path}`);
       }
       assert.deepEqual(failed, [], `requests that failed:\n${failed.join('\n')}\n\nserver output:\n${server.log.slice(-4000)}`);
+    });
+
+    if (v.said) await t.test('what she said against her record is listed to settle, with no file', async () => {
+      assert.deepEqual((await get(base, '/api/documents')).json.settle, [{ kind: 'medication', topic: 'Ferrous sulfate 325 mg', onFile: '2026-07-16', document: '2026-08-31', file: null }]);
     });
 
     if (v.name === 'made-up person') await t.test('notes: calculated and hand-written, in one list', async () => {

@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, writeFileSync, readFileSync, renameSync, cpSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, writeFileSync, readFileSync, renameSync, cpSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { createServer } from 'node:net';
@@ -244,6 +244,23 @@ test('a failed rebuild is reported and the next add retries', { skip }, async ()
   const s = await quiet();
   assert.deepEqual([s.rebuild_error, s.built_seq], [null, s.seq]);
   await until('her record again', '/api/summary', j => j.conditions.length === 2);
+});
+
+test('an answer the vault never caught up with is built when the state is asked for', { skip }, async () => {
+  // final review, I1: the helper stopped before its rebuild (here the answer is written behind its back): nothing else would ever start one
+  const out = JSON.parse(execFileSync('python3', ['-I', join(code, 'loaders', 'tell.py'), '--done', '--section', 'care_team', '--json'],
+    { env: { ...process.env, VAULT_HOME: person, VAULT_RECORD: '', VAULT_DB: '' }, encoding: 'utf8' }));
+  const s = await quiet();
+  assert.deepEqual([s.seq, s.built_seq, s.rebuild_error], [out.seq, out.seq, null]);
+});
+
+test('a review can be added long after it was read', { skip }, async () => {
+  // final review, I6: a long text takes long to read and to go through: its review is not swept away after half an hour
+  const review = await read('symptoms', 'Me duele la espalda', [P('symptom', 'Me duele la espalda', { area: 'espalda', item: 'Me duele la espalda' })]);
+  const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  utimesSync(join(UPLOADS, review.id), old, old);
+  assert.equal((await ok(await about('add', { id: review.id, choices: [{ n: 0, take: true }] }), 'the late add')).added, 1);
+  await quiet();
 });
 
 test('no about routes for a vault the pipeline does not rebuild', { skip }, async () => {

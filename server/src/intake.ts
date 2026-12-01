@@ -14,6 +14,7 @@ import { mkdir, writeFile, readdir, rm, stat, access, utimes } from 'node:fs/pro
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const KEEP_MS = 30 * 60 * 1000;
+const ANSWER_KEEP_MS = 24 * 60 * 60 * 1000; // an answer read in About you: a long text takes long to read and to go through
 const UPLOADS = join(tmpdir(), 'bitacora-intake');
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f-]{36}$/;
@@ -43,6 +44,7 @@ let adding = false; // one add at a time (a lab report, a document or an order c
 // the vault is rebuilt behind it: one rebuild at a time, each catching up with everything told so far. The flow never waits for it
 let writing: Promise<unknown> = Promise.resolve();
 let rebuilding = false, rebuildError: string | null = null;
+let rebuilt: Promise<void> = Promise.resolve(); // settles when the rebuild running now ends
 let again: Pipeline | null = null; // a rebuild asked for while one ran, or while something was being added: run when that ends
 // the document upload being added, and those being reviewed: a review and an add of the same upload never run together (either could
 // remove the folder under the other), and the sweep leaves them alone
@@ -91,7 +93,8 @@ async function sweep() {
     for (const d of await readdir(UPLOADS)) {
       if (!ID.test(d) || d === addingId || reviewing.has(d)) continue;
       const p = join(UPLOADS, d);
-      if (Date.now() - (await stat(p)).mtimeMs > KEEP_MS) await rm(p, { recursive: true, force: true });
+      const keep = (await exists(join(p, 'answer.txt'))) ? ANSWER_KEEP_MS : KEEP_MS;
+      if (Date.now() - (await stat(p)).mtimeMs > keep) await rm(p, { recursive: true, force: true });
     }
   } catch { /* nothing uploaded yet */ }
 }
@@ -292,7 +295,7 @@ async function clearOrder(o: Pipeline, req: IncomingMessage, res: ServerResponse
 function queueRebuild(t: Pipeline) {
   if (rebuilding || adding) { again = t; return; }
   rebuilding = true;
-  void run(t, TELL_SCRIPT, null, ['--rebuild'])
+  rebuilt = run(t, TELL_SCRIPT, null, ['--rebuild'])
     .then(r => { rebuildError = r.status === 200 ? null : String(r.body.error ?? 'The vault could not be rebuilt.'); }, e => { rebuildError = String(e?.message ?? e); })
     .finally(() => { rebuilding = false; const next = again; again = null; if (next) queueRebuild(next); });
 }
@@ -310,6 +313,9 @@ const isEntry = (e: unknown): e is Entry => !!e && typeof e === 'object' && type
 async function aboutState(t: Pipeline, req: IncomingMessage, res: ServerResponse) {
   req.resume();
   const r = await run(t, TELL_SCRIPT, null, ['--state']);
+  // answers the vault never caught up with (the helper was stopped before or during their rebuild) are built now: only a write starts a
+  // rebuild otherwise, and the screens would stay behind until the next answer. Not after a failure, which the next answer tries again
+  if (r.status === 200 && !rebuilding && !adding && rebuildError === null && Number(r.body.seq) > Number(r.body.built_seq)) queueRebuild(t);
   send(res, r.status, r.status === 200 ? { ...r.body, rebuilding, rebuild_error: rebuildError } : r.body);
 }
 
@@ -321,6 +327,11 @@ async function aboutRead(t: Pipeline, req: IncomingMessage, res: ServerResponse)
   if (typeof q.section !== 'string' || !SECTION.test(q.section) || typeof q.text !== 'string' || !q.text.trim()
     || (q.question !== undefined && typeof q.question !== 'string') || (q.entry !== undefined && !isEntry(q.entry)))
     return send(res, 400, { error: 'Send { section, text }.' });
+  if (adding) return send(res, 409, { error: BUSY });
+  // an answer is compared with what the vault holds from documents and devices, and a rebuild empties those tables first: the read
+  // starts once the rebuild running now has ended (a few seconds, inside the time a read takes anyway)
+  while (rebuilding) await rebuilt;
+  if (res.destroyed) return;   // the page left meanwhile
   if (adding) return send(res, 409, { error: BUSY });
   const id = randomUUID(), dir = join(UPLOADS, id), file = join(dir, 'answer.txt');
   await mkdir(dir, { recursive: true });

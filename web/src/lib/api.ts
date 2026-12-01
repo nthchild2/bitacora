@@ -104,7 +104,8 @@ export interface DocToSettle { error: string; settle: Pick<DocProposal, 'n' | 'k
 /** A test a document ordered (/api/studies `orders`): open (ordered, not registered), registered when a result for it arrived, or cleared. */
 export interface Order { test: string; by: string | null; date: string | null; file: string | null; state: 'open' | 'registered' | 'cleared'; registeredBy: string | null; registeredOn: string | null }
 /** A hand edit to the record that says something else than an entry confirmed from a document (/api/documents `settle`). */
-export interface ToSettle { kind: string; topic: string; onFile: string | null; document: string | null; file: string }
+/** What says otherwise than the record: a document (its file), or with no file what the person said in About you. */
+export interface ToSettle { kind: string; topic: string; onFile: string | null; document: string | null; file: string | null }
 
 // ---- About you, the guided flow (the intake helper's /intake/about/*, from the pipeline's tell.py)
 /** Which entry: its kind, its key in the flow, and its name when a question is about it. */

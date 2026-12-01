@@ -58,6 +58,8 @@ export function About() {
   const [error, setError] = useState<string | null>(null);
   const [at, setAt] = useState<string | null>(null);   // the section chosen; the first one not done until one is
   const alive = useRef(true);
+  const tries = useRef(0);            // how many times in a row the vault was found behind
+  const pending = useRef(false);      // an answer is being read, or its review is open: leaving the section loses it
   async function load() {
     const r = await call('state');
     if (!alive.current) return;
@@ -67,10 +69,15 @@ export function About() {
   // the vault is rebuilt behind the answers: look again until it has caught up
   const behind = !!state && (state.rebuilding || (state.seq > state.built_seq && !state.rebuild_error));
   useEffect(() => {
-    if (!behind) return;
+    if (!behind) { tries.current = 0; return; }
+    if (++tries.current > 200) return;   // five minutes: a rebuild that hasn't ended by then is not waited for; the next answer looks again
     const t = setTimeout(() => void load(), 1500);
     return () => clearTimeout(t);
   }, [state, behind]);
+  const choose = (id: string) => {
+    if (pending.current && !confirm('Leave this section? The answer being read, or what was read from it, will be lost.')) return;
+    setAt(id);
+  };
 
   const section = state?.sections.find(s => s.id === at) ?? state?.sections.find(s => s.state !== 'done') ?? state?.sections[0];
   return (
@@ -80,17 +87,17 @@ export function About() {
       {!state && !error && <p className="muted">Loading…</p>}
       {state && section && <div className="about-grid">
         <nav className="about-sections" aria-label="Sections">
-          {state.sections.map(s => <button key={s.id} className={s.state === 'done' ? 'done' : undefined} aria-current={s.id === section.id} onClick={() => setAt(s.id)}>
+          {state.sections.map(s => <button key={s.id} className={s.state === 'done' ? 'done' : undefined} aria-current={s.id === section.id} onClick={() => { if (s.id !== section.id) choose(s.id); }}>
             <i aria-hidden="true">{MARK[s.state]}</i><span>{s.title}</span><span className="sr-only">, {s.state}</span>
           </button>)}
         </nav>
-        <Section key={section.id} s={section} state={state} reload={load} />
+        <Section key={section.id} s={section} state={state} reload={load} pending={pending} />
       </div>}
     </div>
   );
 }
 
-function Section({ s, state, reload }: { s: AboutSection; state: AboutState; reload: () => Promise<void> }) {
+function Section({ s, state, reload, pending }: { s: AboutSection; state: AboutState; reload: () => Promise<void>; pending: { current: boolean } }) {
   const [review, setReview] = useState<{ r: SaidReview; rows: Record<number, ProposalRow>; note?: string } | null>(null);
   const [reading, setReading] = useState<null | 'answer' | 'paste'>(null);
   const [busy, setBusy] = useState(false);                  // a write is on its way
@@ -100,7 +107,8 @@ function Section({ s, state, reload }: { s: AboutSection; state: AboutState; rel
   const [more, setMore] = useState(false);
   const ctl = useRef<AbortController | null>(null);
   const kept = useRef<string | null>(null);                 // the helper's id of the review on screen, dropped if it isn't added
-  useEffect(() => () => { ctl.current?.abort(); if (kept.current) forget(kept.current); }, []);
+  pending.current = !!review || !!reading;
+  useEffect(() => () => { pending.current = false; ctl.current?.abort(); if (kept.current) forget(kept.current); }, []);
 
   async function read(section: string, words: string, about: { question?: string; entry?: AboutEntryRef } = {}) {
     ctl.current?.abort();

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fmtDate, go, PageHead, Segmented, useApi, type Route } from 'vault-kit/ui';
+import { fmtDate, go, href, PageHead, Segmented, useApi, type Route } from 'vault-kit/ui';
 import type { Order, Overview, ToSettle } from '../lib/api';
 import { AddDocument } from '../components/AddDocument';
 import { post } from '../lib/intake';
@@ -84,7 +84,10 @@ function Documents({ q0 }: { q0: string }) {
           <header><h2>To settle</h2><span>{data.settle.length}</span></header>
           <ul className="small" style={{ margin: 0, paddingLeft: 20 }}>
             {data.settle.map((x, i) => (
-              <li key={i}>{x.topic}: your record says {x.onFile ?? 'nothing'}, <DocLink file={x.file}>{x.file.split('/').pop()}</DocLink> says {x.document ?? 'nothing'}</li>
+              // what a document says against the record, or (with no file) what the person said in About you
+              <li key={i}>{x.topic}: your record says {x.onFile ?? 'nothing'}, {x.file
+                ? <><DocLink file={x.file}>{x.file.split('/').pop()}</DocLink> says {x.document ?? 'nothing'}</>
+                : <>you said {x.document ?? 'nothing'} in <a href={href('/about')}>About you</a></>}</li>
             ))}
           </ul>
         </section>
