@@ -14,7 +14,8 @@ export interface Condition {
   documents: { file: string; date: string | null; title: string | null; kind: string }[]; documentCount: number;
   metrics: { id: string; label: string }[];
 }
-export interface CurrentMed { name: string; group: string | null; since: string; approx: boolean; basis: Basis }
+/** A treatment running now; `since` is null for one the person takes without knowing since when. */
+export interface CurrentMed { name: string; group: string | null; since: string | null; approx: boolean; basis: Basis }
 export interface SummaryData { conditions: Condition[]; current: CurrentMed[] }
 
 export const BASIS_LABEL: Record<Basis, string> = { documented: 'Documented', device: 'Device', reported: 'You said', calculated: 'Calculated', generated: 'Generated' };

@@ -113,7 +113,11 @@ for (const v of vaults) {
       // something she said in About you that her record says otherwise (when the iron ended): listed on Documents, and it has no file
       const person = dirname(dbPath), code = join(dirname(person), 'code');
       writeFileSync(join(person, 'record', 'confirmed.json'), JSON.stringify({ schema: 1, documents: [], cleared_orders: [], answers: [
-        { seq: 1, kind: 'fill', entry: { kind: 'medication', key: 'ferrous sulfate' }, field: 'stop', value: '2026-08-31', said: '2026-11-26' }] }));
+        { seq: 1, kind: 'fill', entry: { kind: 'medication', key: 'ferrous sulfate' }, field: 'stop', value: '2026-08-31', said: '2026-11-26' },
+        // and a medicine she takes now without knowing since when: every screen that lists what she takes has to show it with no date
+        { seq: 2, kind: 'answer', section: 'medicines', said: '2026-11-26', choices: [{ n: 0, take: true }],
+          proposals: [{ n: 0, kind: 'medication', fields: { name: 'Losartan', dose: '50 mg', still: 'yes' }, approx: [], quote: 'q', compare: 'new' }] },
+        { seq: 3, kind: 'close', entry: { kind: 'medication', key: 'losartan' }, field: 'start', how: 'unknown', said: '2026-11-26' }] }));
       execFileSync('python3', ['-I', join(code, 'loaders', 'build_db.py'), 'record', 'sources', 'fts'], { cwd: person, stdio: 'ignore', env: { ...process.env, VAULT_HOME: person, VAULT_RECORD: '', VAULT_DB: '' } });
     }
     const port = await freePort(), webPort = await freePort(), intakePort = await freePort();
@@ -129,6 +133,10 @@ for (const v of vaults) {
         if (r.status !== 200) failed.push(`${r.status} ${path}`);
       }
       assert.deepEqual(failed, [], `requests that failed:\n${failed.join('\n')}\n\nserver output:\n${server.log.slice(-4000)}`);
+    });
+
+    if (v.said) await t.test('a medicine taken now with no start is among what she takes', async () => {
+      assert.ok((await get(base, '/api/summary')).json.current.some(c => c.name === 'Losartan 50 mg' && c.since === null));
     });
 
     if (v.said) await t.test('what she said against her record is listed to settle, with no file', async () => {

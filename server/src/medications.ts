@@ -13,7 +13,7 @@ export function medications(v: Vault) {
   const col = (c: string) => (cols.has(c) ? c : `NULL AS ${c}`);
   const treatments = !v.has('treatments') ? [] : all(v.db, `SELECT name, grp, kind, start, end, start_unknown, start_approx, end_approx, basis, note, ${col('dose')}, ${col('how_often')} FROM treatments ORDER BY rowid`).map(r => ({
     name: r.name, group: r.grp, kind: r.kind, start: r.start, end: r.end, startUnknown: !!r.start_unknown, startApprox: !!r.start_approx, endApprox: !!r.end_approx,
-    basis: basisOf(r.basis), note: r.note, current: r.kind === 'span' && !!r.start && (!r.end || r.end >= recent),
+    basis: basisOf(r.basis), note: r.note, current: r.kind === 'span' && (!!r.start || !!r.start_unknown) && (!r.end || r.end >= recent),   // a course with no start is one taken now, since nobody knows when
     dose: r.dose ?? null, howOften: r.how_often ?? null,
   }));
 

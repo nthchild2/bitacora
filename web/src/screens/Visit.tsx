@@ -72,7 +72,7 @@ export function Visit({ route }: { route: Route }) {
         </Section>
         <Section k="current">
           {data.current.map(m => <div key={m.name} className="kv-row"><span><b style={{ fontWeight: 600 }}>{m.name}</b>{m.group && <span className="small muted"> · {m.group}</span>}</span>
-            <span className="small muted kv-right" style={{ whiteSpace: 'nowrap' }}>since {m.approx ? `about ${fmtMonth(m.since)}` : fmtDate(m.since)}<BasisMark b={m.basis} style={{ marginLeft: 8 }} /></span></div>)}
+            <span className="small muted kv-right" style={{ whiteSpace: 'nowrap' }}>{!m.since ? 'start not known' : `since ${m.approx ? `about ${fmtMonth(m.since)}` : fmtDate(m.since)}`}<BasisMark b={m.basis} style={{ marginLeft: 8 }} /></span></div>)}
         </Section>
         <Section k="changes">
           {data.changes.map((c, i) => <div key={i} className="kv-row"><span><span className="muted">{c.what}</span> <b style={{ fontWeight: 600 }}>{c.name}</b></span>

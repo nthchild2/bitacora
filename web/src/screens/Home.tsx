@@ -10,7 +10,7 @@ interface Night { d: string; a: Iv[]; m: Iv[]; asleep: number; mask: number; cov
 interface NightDetail { d: string; stages: [number, number, string][]; mask: Iv[]; events: [number, string, number][] }
 const BREATHING = ['Central Apnea', 'Obstructive Apnea', 'Hypopnea', 'Apnea'];
 interface OutLab { id: string; label: string; unit: string; decimals: number; date: string; value: number; ref_low: number | null; ref_high: number | null; flag: string }
-interface Med { name: string; group: string | null; since: string; approx: boolean }
+interface Med { name: string; group: string | null; since: string | null; approx: boolean }
 type HomePeriod = 'week' | 'month' | 'year';
 const TILES = ['apple:RestingHeartRate', 'apple:HeartRateVariabilitySDNN', 'apple:StepCount', 'apple:BodyMass'];
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -69,7 +69,7 @@ export function Home({ route, overview }: { route: Route; overview: Overview }) 
                 <div key={m.name} className="pillrow">
                   <i style={{ background: groupColor(m.group) }} title={m.group ?? undefined} />
                   <b title={m.name}>{m.name}</b>
-                  <span>since {m.approx ? 'about ' : ''}{fmtShort(m.since)}{m.since.slice(0, 4) !== overview.today.slice(0, 4) ? ` ${m.since.slice(0, 4)}` : ''}</span>
+                  <span>{m.since ? `since ${m.approx ? 'about ' : ''}${fmtShort(m.since)}${m.since.slice(0, 4) !== overview.today.slice(0, 4) ? ` ${m.since.slice(0, 4)}` : ''}` : 'start not known'}</span>
                 </div>
               ))}
             </div>

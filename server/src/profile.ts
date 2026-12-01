@@ -144,8 +144,9 @@ export function summary(v: Vault) {
   });
   const order: Record<string, number> = { active: 0, watch: 1, past: 2 };
   conditions.sort((a, b) => (order[a.state] ?? 3) - (order[b.state] ?? 3));
-  // medicines and treatments still running: no end date, or ending at the latest data
-  const current = !v.has('treatments') ? [] : all(v.db, "SELECT name, grp, start, end, start_approx, basis FROM treatments WHERE kind='span' AND start IS NOT NULL AND (end IS NULL OR end >= ?) ORDER BY start DESC", recent)
+  // medicines and treatments still running: no end date, or ending at the latest data. One the person takes now without knowing since
+  // when is a course with no start (start_unknown): it is running too, and comes last, with no date
+  const current = !v.has('treatments') ? [] : all(v.db, "SELECT name, grp, start, end, start_approx, basis FROM treatments WHERE kind='span' AND (start IS NOT NULL OR start_unknown = 1) AND (end IS NULL OR end >= ?) ORDER BY start IS NULL, start DESC", recent)
     .map(t => ({ name: t.name, group: t.grp, since: t.start, approx: !!t.start_approx, basis: t.basis === 'reported' ? 'reported' : t.basis === 'device' ? 'device' : 'documented' }));
   return { conditions, current };
 }

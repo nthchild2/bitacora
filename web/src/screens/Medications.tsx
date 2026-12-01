@@ -56,7 +56,9 @@ export function Medications({ route }: { route: Route }) {
   const undated = data.treatments.filter(x => x.kind === 'undated');
   const dated = data.treatments.filter(x => x.kind !== 'undated' && x.start);
   const used = new Set<Basis>([...data.treatments.map(x => x.basis), ...data.equipment.map(e => e.basis)]);
-  const longest = current.reduce<Rx | null>((a, x) => (!a || x.start! < a.start! ? x : a), null), latest = current[0] ?? null;
+  // (one taken now with no known start is among what is taken, but has no place in "longest running" or "latest start")
+  const begun = current.filter(x => x.start);
+  const longest = begun.reduce<Rx | null>((a, x) => (!a || x.start! < a.start! ? x : a), null), latest = begun[0] ?? null;
   const spans = data.treatments.filter(x => x.kind === 'span' && x.start);
   const started = spans.filter(x => !x.startUnknown && t(x.start!) >= since).length;
   const stopped = spans.filter(x => !ongoing(x) && x.end && t(x.end) >= since).length;
@@ -87,7 +89,7 @@ export function Medications({ route }: { route: Route }) {
               <div key={m.name} className="rx-nowrow" style={tint(groupColor(m.group))}>
                 <i aria-hidden />
                 <span className="rx-nowname"><b title={withDose(m)}>{withDose(m)}</b>{m.group && <small>{m.group}</small>}</span>
-                <span className="rx-nowsince">since {m.startApprox ? `about ${fmtMonth(m.start!)}` : fmtDate(m.start!)}<small>{duration(m, data.today)}</small></span>
+                <span className="rx-nowsince">{!m.start ? 'start not known' : `since ${m.startApprox ? `about ${fmtMonth(m.start)}` : fmtDate(m.start)}`}<small>{duration(m, data.today)}</small></span>
                 <BasisMark b={m.basis} />
               </div>
             ))}

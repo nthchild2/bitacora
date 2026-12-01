@@ -247,6 +247,20 @@ test('a failed rebuild is reported and the next add retries', { skip }, async ()
   await until('her record again', '/api/summary', j => j.conditions.length === 2);
 });
 
+test('a medicine still taken, with a start nobody knows, is taken now on every screen', { skip }, async () => {
+  // the final review, I2
+  await said('medicines', 'Tomo losartán 50 mg', P('medication', 'losartán 50 mg', { name: 'losartán', dose: '50 mg' }));
+  const LOS = { kind: 'medication', key: 'losartan' };
+  await ok(await about('fill', { entry: LOS, field: 'still', value: 'yes' }), 'still');
+  await ok(await about('close', { entry: LOS, field: 'start', how: 'unknown' }), 'start');
+  await quiet();
+  const sum = await until('the course with no start', '/api/summary', j => j.current.some(c => c.name === 'Losartan 50 mg'));
+  assert.deepEqual(sum.current.find(c => c.name === 'Losartan 50 mg'), { name: 'Losartan 50 mg', group: 'Cardiometabolic', since: null, approx: false, basis: 'reported' });
+  const rx = (await get('/api/medications')).treatments.find(t => t.name === 'Losartan 50 mg');
+  assert.deepEqual([rx.kind, rx.start, rx.startUnknown, rx.current], ['span', null, true, true]);
+  assert.ok((await get('/api/visit')).current.some(c => c.name === 'Losartan 50 mg' && c.since === null));
+});
+
 test('an answer the vault never caught up with is built when the state is asked for', { skip }, async () => {
   // final review, I1: the helper stopped before its rebuild (here the answer is written behind its back): nothing else would ever start one
   const out = JSON.parse(execFileSync('python3', ['-I', join(code, 'loaders', 'tell.py'), '--done', '--section', 'care_team', '--json'],

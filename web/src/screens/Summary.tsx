@@ -53,7 +53,7 @@ export function Summary() {
             {sum.current.map(m => (
               <div key={m.name} className="pf-med">
                 <span><b title={m.name}>{m.name}</b>{m.group && <small>{m.group}</small>}</span>
-                <span className="pf-since">since {m.approx ? 'about ' : ''}{fmtDate(m.since)}<BasisMark b={m.basis} style={{ marginLeft: 8 }} /></span>
+                <span className="pf-since">{m.since ? `since ${m.approx ? 'about ' : ''}${fmtDate(m.since)}` : 'start not known'}<BasisMark b={m.basis} style={{ marginLeft: 8 }} /></span>
               </div>
             ))}
             {sum.current.length === 0 && <p className="muted">Nothing running now.</p>}
