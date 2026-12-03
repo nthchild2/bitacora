@@ -14,9 +14,10 @@ interface Upload { key: number; name: string; loaded: number; total: number; err
 const GONE = 'Could not reach the intake helper (npm run dev).';
 const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 const STEP_NAMES: Record<string, string> = {
-  'pipeline/ah/all.py': 'Reading Apple Health', 'pipeline/ah/ecg.py': 'Reading ECGs', 'pipeline/ah/routes.py': 'Reading workout routes',
-  'pipeline/cpap/str.py': 'Reading the CPAP card’s nightly summary', 'pipeline/cpap/full.py': 'Reading the CPAP card’s nights',
-  'pipeline/img/us2jpg.py': 'Making scan previews', 'pipeline/build2.py': 'Putting the record together', 'loaders/build_db.py': 'Writing the vault',
+  'loaders/build_db.py load': 'Reading your exports into the vault',
+  'pipeline/ah/all.py': 'Working out days and nights from Apple Health', 'pipeline/ah/ecg.py': 'Working out ECGs', 'pipeline/ah/routes.py': 'Working out workout routes',
+  'pipeline/cpap/str.py': 'Working out the CPAP’s daily summary', 'pipeline/cpap/full.py': 'Working out the CPAP’s nights', 'pipeline/spo2/agg.py': 'Matching blood oxygen to sleep',
+  'pipeline/img/us2jpg.py': 'Making scan previews', 'pipeline/build2.py': 'Putting the record together', 'loaders/build_db.py record': 'Writing the record into the vault',
 };
 
 export async function helper<T>(path: string, body?: unknown): Promise<{ ok: boolean; status: number; body: T & { error?: string } }> {

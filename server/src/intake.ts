@@ -113,7 +113,7 @@ function run(o: Pipeline, script: string, file: string | null, args: string[], s
     // the pipeline finds the person's record through VAULT_HOME; a VAULT_RECORD left in this server's environment would send the add
     // into another person's record and originals, so it is cleared. VAULT_READER (which reader reads a document) passes through
     const child = execFile('python3', ['-I', join(o.pipeline, script), ...(file ? [file] : []), '--json', ...args],
-      { env: { ...process.env, VAULT_HOME: o.vaultDir, VAULT_RECORD: '' }, timeout, maxBuffer: 10 * 1024 * 1024 },
+      { env: { ...process.env, VAULT_HOME: o.vaultDir, VAULT_RECORD: '', VAULT_LOADING: '' }, timeout, maxBuffer: 10 * 1024 * 1024 },
       (err, stdout, stderr) => {
         let json: Record<string, unknown> | null = null;
         try { const j = JSON.parse(stdout); if (j && typeof j === 'object' && !Array.isArray(j)) json = j; } catch { /* a crash leaves stdout empty */ }

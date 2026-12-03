@@ -14,8 +14,9 @@ import { vaultsDir, type Built } from './vaults.ts';
 export const MAX_EXPORT_BYTES = 16 * 1024 ** 3;
 const BATCH = /^exports-[0-9a-f-]{36}$/;
 const ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2}$|^UTC$/;
-/** The steps intake.py runs, as its --json mode names them on stderr ("Running <script>"). */
-const STEPS = 9;
+/** The steps intake.py runs, as its --json mode names them on stderr ("Running <script> [part]"): the exports into the vault, six summaries
+ *  worked out from it, scan previews, the record, and the record into the vault. */
+const STEPS = 10;
 
 export interface ExportFile { name: string; kind: 'apple' | 'cpap' | 'cpap_earlier' | 'fit'; label: string; bytes: number }
 /** Kinds of which a vault takes one: intake reads several CPAP cards (the newest is read, the others fill older nights) and copies. */
@@ -28,7 +29,8 @@ export interface Job {
 type Answer = { status: number; body: unknown };
 
 let job: Job | null = null;
-const env = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !['VAULT_RECORD', 'VAULT_DB', 'VAULT_HOME'].includes(k)));
+// the pipeline's own variables never pass through from this server's environment: intake sets the ones it needs for the person it was given
+const env = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !['VAULT_RECORD', 'VAULT_DB', 'VAULT_HOME', 'VAULT_LOADING'].includes(k) && !k.startsWith('VAULT_GIVEN_')));
 
 /** A harmless basename for a kept file, its extension kept. */
 export function fileName(raw: string | undefined): string {
@@ -121,8 +123,8 @@ function run(o: { pipeline: string; uploads: string }, j: Job, files: string[], 
   p.stderr.on('data', d => {
     const lines = (rest + d).split('\n'); rest = lines.pop() ?? '';
     for (const l of lines.map(x => x.trim()).filter(Boolean)) {
-      const m = /^Running (\S+)/.exec(l);
-      if (m) { j.step++; j.now = m[1]; }
+      const m = /^Running (\S+)(?: (load|record))?$/.exec(l);
+      if (m) { j.step++; j.now = m[2] ? `${m[1]} ${m[2]}` : m[1]; }
       j.log.push(l); if (j.log.length > 200) j.log.shift();
     }
   });
