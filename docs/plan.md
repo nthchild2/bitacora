@@ -168,8 +168,8 @@ On the first vault, each script's output came out identical from the archives, a
 ### 6. Intake
 In the order that makes each usable on its own:
 1. **Upload and parse** the structured exports. The pipeline side is done (20 November 2026); the app side is not.
-2. **Document reading with review.** A model proposes lab values and facts with their quotes. The check that already exists verifies them. The person approves each row.
-3. **The guided flow** for treatments, history and symptoms.
+2. **Document reading with review** (done, 26 November 2026). A model proposes lab values and facts with their quotes. The check that already exists verifies them. The person approves each row.
+3. **The guided flow** for treatments, history and symptoms (done, 1 December 2026, as "About you"; a long pasted history needs a stronger reader than the one on the Mac).
 4. **Drop anything.**
 
 The review step decides whether this works. The first record took days of judgment. The product needs that to feel like minutes of confirming.
@@ -191,7 +191,16 @@ This found one more fault that only a new person would hit: the CPAP stage stopp
 
 Exports go through the Vaults screen (25 November 2026). Each file is streamed to disk as it uploads and checked with `intake.py --check`; a file intake can't read is refused at once, and so is a second file of the same kind. The build runs `intake.py --json` in the background, one at a time, and the page shows which of its eight steps is running. A new vault goes into its own folder under `~/.bitacora/vaults/`; a failed build leaves nothing there and keeps the uploads for another try. When no Apple export names a home time zone the page asks for one, offering the computer's. The server can switch to any of these vaults and back; the person's own vault (`VAULT_DB`) opens at every start.
 
-Not done here: updating an existing vault with a newer export (the pipeline's intake would repoint the first vault's originals, and a CPAP card update has steps intake doesn't take), a CPAP card given as a folder (the page takes zips), and adding a person's own history.
+Updating an existing vault (pipeline side done, December 2026, branch `append-without-originals`): `intake.py` given a folder that already holds a vault adds what is new, with no earlier original on disk. The design is in `docs/superpowers/specs/2026-12-02-append-without-originals-design.md`. Not done: a button in the app for it, and connecting the first vault's folder to its zip of originals.
+
+**Toward no hand-made dependencies** (agreed 2 December 2026). The first vault still leans on files written by hand in its `record/` folder. Everything in them should come out of the same flow anyone would use. In order:
+1. Adding to a vault without the earlier originals (the paragraph above).
+2. Scans through the flow: a DICOM folder given to intake yields the study, its previews and its rows, replacing `imaging.json`.
+3. Labs: the calculated values move into the code, and corrections are made on the review screen instead of in `labs.json`.
+4. A stronger reader for long or dense documents, which decides whether a document may leave the device.
+5. Written judgement (notes on what needs attention, the comparison of a history with its documents): a model drafts, the person confirms.
+6. Migrating the first vault's `record/` into what the person confirmed, and deleting the hand-made files. What was confirmed by hand is kept as if confirmed in the app.
+Left for later, by the owner's choice: the table of treatment effects and the hypotheses, which are too tied to one person to generalise yet.
 
 ### 7. Computed attention (done, 24 November 2026)
 Done: the notes are now worked out from the lab results by fixed rules and shown on Home and Visit prep beside the hand-written ones. A test is flagged when its latest result is out of range, first when its last two results were and it is at least 25% past the limit; a test back in range shows for 90 days; a test out of range and not repeated for over a year is marked as not rechecked. Indexes worked out from other tests are ranked after the tests themselves. Each note opens to the lines behind it and the rule in plain words. Left for later: a test ordered with no result, a recommendation with nothing after it, and the model-written explanation.
